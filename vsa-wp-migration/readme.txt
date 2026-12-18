@@ -1,5 +1,5 @@
 === VSA WP Migration ===
-Contributors: vsa
+Contributors: vsacad
 Tags: backup, migration, google drive, restore, clone
 Requires at least: 5.8
 Tested up to: 7.2
