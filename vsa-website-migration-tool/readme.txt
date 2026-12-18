@@ -4,7 +4,7 @@ Tags: backup, migration, google drive, restore, clone
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.7
+Stable tag: 1.0.8
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -65,6 +65,9 @@ Yes. Backups, Google Drive transfers, uploads, and restores execute in small res
 No. All features—including unlimited-size chunked restore, custom server path storage, and Google Drive backup/restore—are included free of charge.
 
 == Changelog ==
+
+= 1.0.8 =
+* Set distinct `Plugin URI` (`https://github.com/dsvakola/VSA-Website-Migration-Tool`) separate from `Author URI` (`https://vsa.edu.in/`) per WordPress.org Plugin Directory submission rules.
 
 = 1.0.7 =
 * Updated GitHub source & documentation URLs across plugin UI, emails, plugin list links, and READMEs to `https://github.com/dsvakola/VSA-Website-Migration-Tool`.

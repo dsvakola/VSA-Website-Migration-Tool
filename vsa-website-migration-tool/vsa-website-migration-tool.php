@@ -1,9 +1,9 @@
 <?php
 /**
  * Plugin Name:       VSA Website Migration Tool
- * Plugin URI:        https://vsa.edu.in/
+ * Plugin URI:        https://github.com/dsvakola/VSA-Website-Migration-Tool
  * Description:       Standalone, universal WordPress backup and migration plugin with single-file .vsabackup export/restore, custom server storage path, and Google Drive auto-backup.
- * Version:           1.0.7
+ * Version:           1.0.8
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Prof. Dattaraj S. Vidyasagar, Prof. Yash Vidyasagar (Vidyasagar Academy)
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'VSA_WPM_VERSION', '1.0.7' );
+define( 'VSA_WPM_VERSION', '1.0.8' );
 define( 'VSA_WPM_FILE', __FILE__ );
 define( 'VSA_WPM_PATH', plugin_dir_path( __FILE__ ) );
 define( 'VSA_WPM_URL', plugin_dir_url( __FILE__ ) );
