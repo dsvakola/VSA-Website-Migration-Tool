@@ -40,11 +40,22 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 		</div>
 	</div>
 
+	<div id="vsa-top-notice" class="vsa-top-notice is-success" role="status" style="display:none;">
+		<span id="vsa-top-notice-text"></span>
+		<button type="button" id="vsa-top-notice-close" class="vsa-top-notice-close" aria-label="<?php esc_attr_e( 'Dismiss notice', 'vsa-wp-migration' ); ?>">&times;</button>
+	</div>
+
 	<?php if ( $gdrive_connected_notice ) : ?>
-		<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Google Drive connected successfully!', 'vsa-wp-migration' ); ?></p></div>
+		<div class="vsa-top-notice is-success vsa-initial-notice" role="status">
+			<span><?php esc_html_e( 'Google Drive connected successfully!', 'vsa-wp-migration' ); ?></span>
+			<button type="button" class="vsa-top-notice-close" aria-label="<?php esc_attr_e( 'Dismiss notice', 'vsa-wp-migration' ); ?>">&times;</button>
+		</div>
 	<?php endif; ?>
 	<?php if ( '' !== $gdrive_error_notice ) : ?>
-		<div class="notice notice-error is-dismissible"><p><?php echo esc_html( $gdrive_error_notice ); ?></p></div>
+		<div class="vsa-top-notice is-error vsa-initial-notice" role="alert">
+			<span><?php echo esc_html( $gdrive_error_notice ); ?></span>
+			<button type="button" class="vsa-top-notice-close" aria-label="<?php esc_attr_e( 'Dismiss notice', 'vsa-wp-migration' ); ?>">&times;</button>
+		</div>
 	<?php endif; ?>
 
 	<nav class="nav-tab-wrapper vsa-tabs" role="tablist">
@@ -111,7 +122,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 					</p>
 				</div>
 
-				<button type="button" id="vsa-start-file-backup" class="button button-primary button-hero">
+				<button type="button" id="vsa-start-file-backup" class="button button-primary button-hero vsa-action-btn">
 					<?php esc_html_e( 'Create File Backup (.vsabackup)', 'vsa-wp-migration' ); ?>
 				</button>
 			</div>
@@ -136,7 +147,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 						<input type="text" id="vsa-gdrive-backup-folder" class="regular-text" value="<?php echo esc_attr( isset( $settings['gdrive_folder_path'] ) ? $settings['gdrive_folder_path'] : '/VSA-WP-Backups' ); ?>">
 						<p class="description"><?php esc_html_e( 'If this folder (or a nested path like /VSA-WP-Backups/mysite) does not exist in your Google Drive, it will be created automatically.', 'vsa-wp-migration' ); ?></p>
 					</div>
-					<button type="button" id="vsa-start-gdrive-backup" class="button button-primary button-hero">
+					<button type="button" id="vsa-start-gdrive-backup" class="button button-primary button-hero vsa-action-btn">
 						<?php esc_html_e( 'Backup Now to Google Drive', 'vsa-wp-migration' ); ?>
 					</button>
 				<?php else : ?>
@@ -149,17 +160,19 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 			</div>
 		</div>
 
-		<!-- Advanced Backup Options -->
-		<div class="vsa-card">
-			<h3><?php esc_html_e( 'Backup Options & Exclusions', 'vsa-wp-migration' ); ?></h3>
-			<div class="vsa-checkbox-grid">
-				<label><input type="checkbox" id="vsa-opt-compression" <?php checked( ! empty( $settings['compression'] ) ); ?> <?php disabled( ! $diagnostics['zlib_supported'] ); ?>> <?php esc_html_e( 'Enable zlib compression (recommended)', 'vsa-wp-migration' ); ?></label>
-				<label><input type="checkbox" id="vsa-opt-exclude-cache" checked> <?php esc_html_e( 'Exclude cache directories (recommended)', 'vsa-wp-migration' ); ?></label>
-				<label><input type="checkbox" id="vsa-opt-exclude-themes"> <?php esc_html_e( 'Exclude inactive themes', 'vsa-wp-migration' ); ?></label>
-				<label><input type="checkbox" id="vsa-opt-exclude-plugins"> <?php esc_html_e( 'Exclude inactive plugins', 'vsa-wp-migration' ); ?></label>
-			</div>
-			<details class="vsa-advanced-details">
-				<summary><?php esc_html_e( 'Optional: Exclude specific folders or database tables', 'vsa-wp-migration' ); ?></summary>
+		<!-- Advanced Backup Options (Collapsed by default for beginners) -->
+		<details class="vsa-card vsa-advanced-card">
+			<summary class="vsa-advanced-summary">
+				<strong><?php esc_html_e( 'Advanced Backup Options (Optional)', 'vsa-wp-migration' ); ?></strong>
+				<span class="description"><?php esc_html_e( 'Recommended compression & cache exclusions are already enabled by default.', 'vsa-wp-migration' ); ?></span>
+			</summary>
+			<div class="vsa-advanced-body">
+				<div class="vsa-checkbox-grid">
+					<label><input type="checkbox" id="vsa-opt-compression" <?php checked( ! empty( $settings['compression'] ) ); ?> <?php disabled( ! $diagnostics['zlib_supported'] ); ?>> <?php esc_html_e( 'Enable zlib compression (recommended)', 'vsa-wp-migration' ); ?></label>
+					<label><input type="checkbox" id="vsa-opt-exclude-cache" checked> <?php esc_html_e( 'Exclude cache directories (recommended)', 'vsa-wp-migration' ); ?></label>
+					<label><input type="checkbox" id="vsa-opt-exclude-themes"> <?php esc_html_e( 'Exclude inactive themes', 'vsa-wp-migration' ); ?></label>
+					<label><input type="checkbox" id="vsa-opt-exclude-plugins"> <?php esc_html_e( 'Exclude inactive plugins', 'vsa-wp-migration' ); ?></label>
+				</div>
 				<div class="vsa-grid-2" style="margin-top:12px;">
 					<div class="vsa-field">
 						<label for="vsa-exclude-paths"><?php esc_html_e( 'Exclude wp-content sub-paths (one per line, e.g. uploads/temp)', 'vsa-wp-migration' ); ?></label>
@@ -174,8 +187,8 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 						</div>
 					</div>
 				</div>
-			</details>
-		</div>
+			</div>
+		</details>
 	</section>
 
 	<!-- TAB 2: RESTORE -->
@@ -189,7 +202,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 					<input type="file" id="vsa-restore-file-input" accept=".vsabackup">
 					<p id="vsa-selected-file-label"><?php esc_html_e( 'Drop a .vsabackup file here or click to browse', 'vsa-wp-migration' ); ?></p>
 				</div>
-				<button type="button" id="vsa-start-upload-restore" class="button button-primary button-hero" style="margin-top:12px;">
+				<button type="button" id="vsa-start-upload-restore" class="button button-primary button-hero vsa-action-btn" style="margin-top:12px;" disabled>
 					<?php esc_html_e( 'Upload & Restore Backup', 'vsa-wp-migration' ); ?>
 				</button>
 			</div>
@@ -203,7 +216,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 						<label for="vsa-gdrive-restore-path"><?php esc_html_e( 'Google Drive Backup File Path', 'vsa-wp-migration' ); ?></label>
 						<div class="vsa-inline-input">
 							<input type="text" id="vsa-gdrive-restore-path" class="regular-text" placeholder="/VSA-WP-Backups/mysite-20261217.vsabackup">
-							<button type="button" id="vsa-start-gdrive-path-restore" class="button button-primary"><?php esc_html_e( 'Restore Path', 'vsa-wp-migration' ); ?></button>
+							<button type="button" id="vsa-start-gdrive-path-restore" class="button button-primary vsa-action-btn" disabled><?php esc_html_e( 'Restore Path', 'vsa-wp-migration' ); ?></button>
 						</div>
 					</div>
 					<div class="vsa-field">
@@ -322,11 +335,14 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 				</div>
 			</div>
 
-			<div class="vsa-card">
+			<div class="vsa-card" data-gdrive-connected="<?php echo ! empty( $gdrive['connected'] ) ? '1' : '0'; ?>" id="vsa-schedule-card">
 				<h2><?php esc_html_e( 'Automatic Google Drive Backup Schedule', 'vsa-wp-migration' ); ?></h2>
+				<?php if ( empty( $gdrive['connected'] ) ) : ?>
+					<p class="description" style="margin-bottom:10px;"><?php esc_html_e( 'Connect Google Drive on the left first to enable automatic scheduled backups.', 'vsa-wp-migration' ); ?></p>
+				<?php endif; ?>
 				<div class="vsa-field">
 					<label>
-						<input type="checkbox" id="vsa-sched-enabled" <?php checked( ! empty( $settings['schedule_enabled'] ) ); ?>>
+						<input type="checkbox" id="vsa-sched-enabled" <?php checked( ! empty( $settings['schedule_enabled'] ) ); ?> <?php disabled( empty( $gdrive['connected'] ) ); ?>>
 						<?php esc_html_e( 'Enable automatic scheduled backups to Google Drive', 'vsa-wp-migration' ); ?>
 					</label>
 				</div>
@@ -356,7 +372,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 					<label for="vsa-sched-retention"><?php esc_html_e( 'Keep Latest N Backups in Google Drive (0 = unlimited)', 'vsa-wp-migration' ); ?></label>
 					<input type="number" id="vsa-sched-retention" min="0" max="100" value="<?php echo esc_attr( isset( $settings['gdrive_retention'] ) ? (int) $settings['gdrive_retention'] : 5 ); ?>">
 				</div>
-				<button type="button" id="vsa-save-schedule-btn" class="button button-primary"><?php esc_html_e( 'Save Schedule Settings', 'vsa-wp-migration' ); ?></button>
+				<button type="button" id="vsa-save-schedule-btn" class="button button-primary" <?php disabled( empty( $gdrive['connected'] ) ); ?>><?php esc_html_e( 'Save Schedule Settings', 'vsa-wp-migration' ); ?></button>
 
 				<hr>
 				<h4><?php esc_html_e( 'cPanel / External Cron URL (Recommended for Shared Hosting)', 'vsa-wp-migration' ); ?></h4>

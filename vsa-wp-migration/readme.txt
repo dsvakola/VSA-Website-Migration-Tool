@@ -4,7 +4,7 @@ Tags: backup, migration, google drive, restore, clone
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -65,6 +65,12 @@ Yes. Backups, Google Drive transfers, uploads, and restores execute in small res
 No. All features—including unlimited-size chunked restore, custom server path storage, and Google Drive backup/restore—are included free of charge.
 
 == Changelog ==
+
+= 1.0.1 =
+* Added dismissible top confirmation notice strip with automatic scroll-to-top on all save, verify, copy, test, delete, and completion actions.
+* Simplified Backup screen for beginners by moving advanced exclusions into a collapsed optional section with recommended defaults pre-selected.
+* Added smart disabled/greyed-out button states until prerequisites are ready and locked conflicting actions while a backup/restore runs across tabs.
+* Added instant Google Drive API pre-flight check, 50 GB+ maintenance-lock refresh, overlapping cron-backup guard, cross-prefix usermeta rewrite, and Vidyasagar Academy branding/GPL-3.0 alignment.
 
 = 1.0.0 =
 * Initial release of VSA WP Migration.

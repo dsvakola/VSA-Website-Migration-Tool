@@ -541,6 +541,7 @@ class Endpoints {
 		$this->job_manager->save_job( $job_id, $job );
 		$this->job_manager->cleanup_job_temp( $job_id );
 		delete_option( 'vsa_wpm_maintenance_lock' );
+		delete_transient( 'vsa_wpm_active_backup_lock' );
 
 		return rest_ensure_response( $job );
 	}

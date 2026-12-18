@@ -121,6 +121,7 @@ class Backup_Runner {
 		$job['message'] = __( 'Exporting WordPress database...', 'vsa-wp-migration' );
 		$this->job_manager->add_log( $job, 'Target archive: ' . $name );
 		$this->job_manager->save_job( $job['id'], $job );
+		set_transient( 'vsa_wpm_active_backup_lock', $job['id'], 1800 );
 
 		return $job;
 	}
@@ -192,6 +193,7 @@ class Backup_Runner {
 			$this->job_manager->add_log( $job, 'Error: ' . $result->get_error_message(), 'error' );
 			$this->job_manager->save_job( $job['id'], $job );
 			$this->job_manager->cleanup_job_temp( $job['id'] );
+			delete_transient( 'vsa_wpm_active_backup_lock' );
 			$this->job_manager->release_lock( $lock );
 			return $job;
 		}
@@ -542,6 +544,7 @@ class Backup_Runner {
 
 		$this->job_manager->add_log( $job, 'Backup job completed.' );
 		$this->job_manager->cleanup_job_temp( $job['id'] );
+		delete_transient( 'vsa_wpm_active_backup_lock' );
 
 		return true;
 	}

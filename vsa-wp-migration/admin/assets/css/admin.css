@@ -279,3 +279,62 @@
 .vsa-wizard-step p {
 	margin: 4px 0 8px;
 }
+
+.vsa-top-notice {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 11px 16px;
+	margin: 0 0 14px;
+	border-radius: 5px;
+	font-weight: 500;
+	border: 1px solid #8ad197;
+	border-left-width: 4px;
+}
+
+.vsa-top-notice.is-success {
+	background: #edfaef;
+	color: #0b4f1b;
+	border-color: #68b878;
+}
+
+.vsa-top-notice.is-error {
+	background: #fcf0f1;
+	color: #8a1c1f;
+	border-color: #d63638;
+}
+
+.vsa-top-notice-close {
+	background: transparent;
+	border: none;
+	font-size: 20px;
+	line-height: 1;
+	cursor: pointer;
+	color: inherit;
+	padding: 0 4px;
+	opacity: 0.7;
+}
+
+.vsa-top-notice-close:hover {
+	opacity: 1;
+}
+
+.vsa-advanced-card {
+	padding: 14px 18px;
+}
+
+.vsa-advanced-summary {
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	list-style: none;
+}
+
+.vsa-advanced-body {
+	margin-top: 14px;
+	padding-top: 14px;
+	border-top: 1px solid #e2e4e7;
+}

@@ -23,6 +23,78 @@
 		return document.getElementById(id);
 	}
 
+	// Top dismissible confirmation banner with smooth scroll-to-top.
+	function showTopNotice(message, type) {
+		const box = qs('vsa-top-notice');
+		const txt = qs('vsa-top-notice-text');
+		if (!box || !txt) return;
+		box.classList.remove('is-success', 'is-error');
+		box.classList.add(type === 'error' ? 'is-error' : 'is-success');
+		txt.textContent = message;
+		box.style.display = 'flex';
+		box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+	}
+
+	document.querySelectorAll('.vsa-top-notice-close').forEach(function (btn) {
+		btn.addEventListener('click', function () {
+			const parent = btn.closest('.vsa-top-notice');
+			if (parent) parent.style.display = 'none';
+		});
+	});
+
+	// Smart button enabling/disabling based on readiness & active running tasks.
+	let credsDirty = false;
+	function syncButtonStates() {
+		document.querySelectorAll('.vsa-action-btn, .vsa-restore-local, .vsa-delete-local, .vsa-gd-restore-id').forEach(function (btn) {
+			btn.disabled = isTaskActive;
+		});
+
+		if (!isTaskActive) {
+			const upInput = qs('vsa-restore-file-input');
+			const upBtn = qs('vsa-start-upload-restore');
+			if (upBtn) {
+				const hasValidFile = upInput && upInput.files && upInput.files.length > 0 && upInput.files[0].name.toLowerCase().endsWith('.vsabackup');
+				upBtn.disabled = !hasValidFile;
+			}
+
+			const gdPathInput = qs('vsa-gdrive-restore-path');
+			const gdPathBtn = qs('vsa-start-gdrive-path-restore');
+			if (gdPathBtn) {
+				gdPathBtn.disabled = !(gdPathInput && gdPathInput.value.trim().length > 0);
+			}
+		}
+
+		const valBtn = qs('vsa-validate-backup-path');
+		const customPath = qs('vsa-backup-custom-path');
+		if (valBtn && customPath) {
+			valBtn.disabled = isTaskActive || (customPath.value.trim().length === 0);
+		}
+
+		const cidInput = qs('vsa-gd-client-id');
+		const saveCredsBtn = qs('vsa-gd-save-creds');
+		if (saveCredsBtn && cidInput) {
+			saveCredsBtn.disabled = isTaskActive || (cidInput.value.trim().length === 0);
+		}
+
+		const connectBtn = qs('vsa-gd-connect');
+		if (connectBtn && credsDirty) {
+			connectBtn.disabled = true;
+		}
+
+		const schedCard = qs('vsa-schedule-card');
+		const schedEnabled = qs('vsa-sched-enabled');
+		const schedSave = qs('vsa-save-schedule-btn');
+		if (schedCard && schedEnabled) {
+			const gdReady = schedCard.dataset.gdriveConnected === '1';
+			schedEnabled.disabled = !gdReady || isTaskActive;
+			if (schedSave) schedSave.disabled = !gdReady || isTaskActive;
+			['vsa-sched-freq', 'vsa-sched-folder', 'vsa-sched-retention'].forEach(function (id) {
+				const el = qs(id);
+				if (el) el.disabled = !gdReady || !schedEnabled.checked || isTaskActive;
+			});
+		}
+	}
+
 	async function apiRequest(route, method = 'GET', payload = null) {
 		if (!useAjaxFallback && cfg.restUrl) {
 			try {
@@ -174,11 +246,13 @@
 		isTaskActive = false;
 		const bar = qs('vsa-progress-bar');
 		if (bar) bar.classList.remove('is-running');
+		syncButtonStates();
 	}
 
 	function startProgressTicker() {
 		stopProgressTicker();
 		isTaskActive = true;
+		syncButtonStates();
 		taskStartMs = Date.now();
 		const bar = qs('vsa-progress-bar');
 		if (bar) bar.classList.add('is-running');
@@ -246,9 +320,11 @@
 				dl.style.display = 'inline-block';
 			}
 			loadLocalBackups();
+			showTopNotice(job.message || 'Operation completed successfully!', 'success');
 		} else if (job.status === 'failed' || job.status === 'cancelled') {
 			stopProgressTicker();
 			qs('vsa-cancel-job').style.display = 'none';
+			showTopNotice(job.message || 'Operation stopped.', 'error');
 		}
 	}
 
@@ -379,9 +455,11 @@
 			const res = await apiRequest('/backups/validate-path', 'POST', { path: path });
 			targetMsg.textContent = 'Verified writable directory: ' + res.path;
 			targetMsg.style.color = '#005c12';
+			showTopNotice('Directory verified and ready: ' + res.path, 'success');
 		} catch (err) {
 			targetMsg.textContent = 'Error: ' + err.message;
 			targetMsg.style.color = '#b32d2e';
+			showTopNotice(err.message, 'error');
 		}
 	}
 
@@ -413,12 +491,14 @@
 			if (e.dataTransfer.files && e.dataTransfer.files.length) {
 				fileInput.files = e.dataTransfer.files;
 				qs('vsa-selected-file-label').textContent = e.dataTransfer.files[0].name;
+				syncButtonStates();
 			}
 		});
 		fileInput.addEventListener('change', function () {
 			if (fileInput.files && fileInput.files.length) {
 				qs('vsa-selected-file-label').textContent = fileInput.files[0].name;
 			}
+			syncButtonStates();
 		});
 	}
 
@@ -526,10 +606,16 @@
 			container.querySelectorAll('.vsa-delete-local').forEach(function (btn) {
 				btn.addEventListener('click', async function () {
 					if (!confirm(cfg.i18n.confirmDelete)) return;
-					await apiRequest('/backups/delete', 'POST', { file: btn.dataset.file });
-					loadLocalBackups();
+					try {
+						await apiRequest('/backups/delete', 'POST', { file: btn.dataset.file });
+						loadLocalBackups();
+						showTopNotice('Deleted backup file: ' + btn.dataset.file, 'success');
+					} catch (err) {
+						showTopNotice(err.message, 'error');
+					}
 				});
 			});
+			syncButtonStates();
 		} catch (err) {
 			container.innerHTML = '<p>Error: ' + escapeHtml(err.message) + '</p>';
 		}
@@ -630,6 +716,7 @@
 			if (navigator.clipboard && navigator.clipboard.writeText) {
 				navigator.clipboard.writeText(uri).then(function () {
 					qs('vsa-copy-redirect-uri').textContent = 'Copied!';
+					showTopNotice('Redirect URI copied to clipboard! Paste it under Authorized redirect URIs in Google Cloud.', 'success');
 					setTimeout(function () { qs('vsa-copy-redirect-uri').textContent = 'Copy Redirect URI'; }, 2000);
 				});
 			}
@@ -637,6 +724,23 @@
 	}
 
 	// Google Drive Credentials & OAuth
+	['vsa-gd-client-id', 'vsa-gd-client-secret'].forEach(function (id) {
+		const el = qs(id);
+		if (el) {
+			el.addEventListener('input', function () {
+				credsDirty = true;
+				syncButtonStates();
+			});
+		}
+	});
+	['vsa-gdrive-restore-path', 'vsa-backup-custom-path'].forEach(function (id) {
+		const el = qs(id);
+		if (el) el.addEventListener('input', syncButtonStates);
+	});
+	if (qs('vsa-sched-enabled')) {
+		qs('vsa-sched-enabled').addEventListener('change', syncButtonStates);
+	}
+
 	if (qs('vsa-gd-save-creds')) {
 		qs('vsa-gd-save-creds').addEventListener('click', async function () {
 			const msg = qs('vsa-gd-msg');
@@ -646,12 +750,16 @@
 					client_secret: qs('vsa-gd-client-secret').value.trim(),
 					scope_mode: qs('vsa-gd-scope').value
 				});
+				credsDirty = false;
 				msg.textContent = 'Credentials saved! You can now click "Connect with Google".';
 				msg.style.color = '#005c12';
 				qs('vsa-gd-connect').disabled = false;
+				syncButtonStates();
+				showTopNotice('Google Cloud credentials saved! Now click "Connect with Google".', 'success');
 			} catch (err) {
 				msg.textContent = err.message;
 				msg.style.color = '#b32d2e';
+				showTopNotice(err.message, 'error');
 			}
 		});
 	}
@@ -664,6 +772,7 @@
 			} catch (err) {
 				qs('vsa-gd-msg').textContent = err.message;
 				qs('vsa-gd-msg').style.color = '#b32d2e';
+				showTopNotice(err.message, 'error');
 			}
 		});
 	}
@@ -676,9 +785,11 @@
 				const email = res.user && res.user.emailAddress ? res.user.emailAddress : 'Connected';
 				msg.textContent = 'Connection OK: ' + email;
 				msg.style.color = '#005c12';
+				showTopNotice('Google Drive connection verified: ' + email, 'success');
 			} catch (err) {
 				msg.textContent = err.message;
 				msg.style.color = '#b32d2e';
+				showTopNotice(err.message, 'error');
 			}
 		});
 	}
@@ -701,9 +812,9 @@
 					gdrive_folder_path: qs('vsa-sched-folder').value.trim(),
 					gdrive_retention: parseInt(qs('vsa-sched-retention').value || '5', 10)
 				});
-				alert('Schedule settings saved.');
+				showTopNotice('Automatic Google Drive backup schedule settings saved.', 'success');
 			} catch (err) {
-				alert(err.message);
+				showTopNotice(err.message, 'error');
 			}
 		});
 	}
@@ -719,9 +830,11 @@
 				});
 				msg.textContent = 'Settings saved successfully.';
 				msg.style.color = '#005c12';
+				showTopNotice('Storage & general settings saved successfully.', 'success');
 			} catch (err) {
 				msg.textContent = err.message;
 				msg.style.color = '#b32d2e';
+				showTopNotice(err.message, 'error');
 			}
 		});
 	}
@@ -736,7 +849,8 @@
 		return escapeHtml(str);
 	}
 
-	// Load local backups initially if on Restore tab.
+	// Initial button state sync + load local backups if on Restore tab.
+	syncButtonStates();
 	if (qs('vsa-tab-restore') && qs('vsa-tab-restore').classList.contains('is-active')) {
 		loadLocalBackups();
 	}

@@ -147,6 +147,16 @@ class Scheduler {
 
 		$active_id = (string) get_option( self::ACTIVE_JOB_OPT, '' );
 		if ( '' === $active_id ) {
+			// Skip starting a scheduled backup if a manual backup is already actively running.
+			$running_manual = (string) get_transient( 'vsa_wpm_active_backup_lock' );
+			if ( '' !== $running_manual ) {
+				$jm       = new Job_Manager();
+				$existing = $jm->get_job( $running_manual );
+				if ( ! is_wp_error( $existing ) && isset( $existing['status'] ) && 'running' === $existing['status'] ) {
+					return array( 'status' => 'skipped', 'message' => 'Another backup job is already in progress.' );
+				}
+			}
+
 			$runner = new Backup_Runner();
 			$job    = $runner->start( array( 'mode' => 'gdrive' ) );
 			if ( is_wp_error( $job ) ) {
