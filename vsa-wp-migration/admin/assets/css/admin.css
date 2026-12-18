@@ -1,0 +1,281 @@
+.vsa-wpm-wrap {
+	max-width: 1180px;
+}
+
+.vsa-wpm-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin: 12px 0 18px;
+}
+
+.vsa-brand-row {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.vsa-brand-logo {
+	width: 54px;
+	height: 54px;
+	border-radius: 8px;
+	object-fit: contain;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	padding: 3px;
+}
+
+.vsa-credits {
+	margin: 4px 0 0;
+	font-size: 12px;
+	color: #50575e;
+}
+
+.vsa-badge {
+	background: #2271b1;
+	color: #fff;
+	font-size: 12px;
+	font-weight: 600;
+	padding: 2px 8px;
+	border-radius: 12px;
+	vertical-align: middle;
+}
+
+.vsa-subtitle {
+	color: #50575e;
+	margin: 4px 0 0;
+}
+
+.vsa-tab-panel {
+	display: none;
+	margin-top: 16px;
+}
+
+.vsa-tab-panel.is-active {
+	display: block;
+}
+
+.vsa-grid-2 {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+	gap: 18px;
+}
+
+.vsa-card {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	padding: 18px 20px;
+	margin-bottom: 18px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.vsa-card h2,
+.vsa-card h3 {
+	margin-top: 0;
+}
+
+.vsa-field {
+	margin: 12px 0;
+}
+
+.vsa-field > label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 5px;
+}
+
+.vsa-radio {
+	display: block;
+	margin: 6px 0;
+	font-weight: 400 !important;
+}
+
+.vsa-inline-input {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+.vsa-inline-input input {
+	flex: 1;
+}
+
+.vsa-checkbox-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 10px;
+	margin-bottom: 12px;
+}
+
+.vsa-table-checklist {
+	max-height: 150px;
+	overflow-y: auto;
+	border: 1px solid #dcdcde;
+	padding: 8px 10px;
+	background: #f9f9f9;
+	border-radius: 4px;
+}
+
+.vsa-table-checklist label {
+	display: block;
+	margin: 3px 0;
+	font-weight: 400;
+}
+
+.vsa-status-pill {
+	display: inline-block;
+	padding: 5px 10px;
+	border-radius: 4px;
+	font-weight: 600;
+	margin-bottom: 10px;
+}
+
+.vsa-status-pill.is-ok {
+	background: #edfaef;
+	color: #005c12;
+	border: 1px solid #8ad197;
+}
+
+.vsa-status-pill.is-warn {
+	background: #fcf9e8;
+	color: #6b4e00;
+	border: 1px solid #e6c656;
+}
+
+.vsa-dropzone {
+	border: 2px dashed #8c8f94;
+	border-radius: 6px;
+	padding: 26px 16px;
+	text-align: center;
+	background: #f9fafb;
+	cursor: pointer;
+	transition: border-color 0.2s, background 0.2s;
+}
+
+.vsa-dropzone.is-dragover {
+	border-color: #2271b1;
+	background: #f0f6fc;
+}
+
+.vsa-job-panel {
+	border-left: 4px solid #2271b1;
+	margin-top: 16px;
+}
+
+.vsa-job-head {
+	display: flex;
+	justify-content: space-between;
+	margin-bottom: 8px;
+	font-size: 14px;
+}
+
+.vsa-progress-track {
+	height: 14px;
+	background: #e2e4e7;
+	border-radius: 7px;
+	overflow: hidden;
+}
+
+.vsa-progress-bar {
+	height: 100%;
+	background: #2271b1;
+	transition: width 0.2s linear;
+}
+
+.vsa-progress-bar.is-running {
+	background-image: linear-gradient(
+		45deg,
+		rgba(255, 255, 255, 0.22) 25%,
+		transparent 25%,
+		transparent 50%,
+		rgba(255, 255, 255, 0.22) 50%,
+		rgba(255, 255, 255, 0.22) 75%,
+		transparent 75%,
+		transparent
+	);
+	background-size: 28px 28px;
+	animation: vsa-progress-stripes 0.9s linear infinite;
+}
+
+@keyframes vsa-progress-stripes {
+	from { background-position: 28px 0; }
+	to { background-position: 0 0; }
+}
+
+.vsa-job-message {
+	margin: 10px 0;
+	font-weight: 500;
+}
+
+.vsa-job-actions {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+}
+
+.vsa-logs-details {
+	margin-top: 10px;
+}
+
+.vsa-job-logs {
+	background: #1d2327;
+	color: #dcdcde;
+	padding: 10px;
+	border-radius: 4px;
+	max-height: 180px;
+	overflow-y: auto;
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+.vsa-card-header-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 10px;
+}
+
+.vsa-list-box {
+	margin-top: 10px;
+}
+
+.vsa-btn-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.vsa-code-block {
+	display: block;
+	padding: 8px 10px;
+	word-break: break-all;
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+}
+
+.vsa-setup-steps {
+	margin-left: 18px;
+}
+
+.vsa-wizard-step {
+	background: #f9fafb;
+	border: 1px solid #dcdcde;
+	border-left: 3px solid #2271b1;
+	border-radius: 4px;
+	padding: 12px 14px;
+	margin: 12px 0;
+}
+
+.vsa-wizard-step h4 {
+	margin: 0 0 6px;
+	font-size: 14px;
+	color: #1d2327;
+}
+
+.vsa-wizard-step p {
+	margin: 4px 0 8px;
+}

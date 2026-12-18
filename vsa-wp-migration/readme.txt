@@ -1,0 +1,70 @@
+=== VSA WP Migration ===
+Contributors: vsa
+Tags: backup, migration, google drive, restore, clone
+Requires at least: 5.8
+Tested up to: 6.7
+Requires PHP: 7.4
+Stable tag: 1.0.0
+License: GPLv3 or later
+License URI: https://www.gnu.org/licenses/gpl-3.0.html
+
+Standalone, universal WordPress backup and migration plugin with single-file .vsabackup export/restore, custom server storage path, and Google Drive integration.
+
+== Description ==
+
+Developed by **Prof. Dattaraj S. Vidyasagar** and **Prof. Yash Vidyasagar** for **Vidyasagar Academy** (https://vsa.edu.in/ | Support: softinquiry@vsa.edu.in | Source & Documentation: https://github.com/dsvakola/VSA-WP-Migration-Plugin).
+
+**VSA WP Migration** is a 100% free, standalone WordPress backup and migration plugin built to work reliably on **any** server environment—shared hosting (cPanel, BigRock, DirectAdmin), VPS, dedicated servers, Nginx, Apache, LiteSpeed, IIS, and Cloudflare-proxied websites.
+
+### Key Features
+
+1. **Simple File Backup (`.vsabackup`):**
+   * Packages your full WordPress database and `wp-content` (themes, plugins, uploads, languages) into a single self-verifying `.vsabackup` file.
+   * **Download directly** via streamed download, or **store on the server** with custom directory path selection (auto-protected with `.htaccess`, `web.config`, and `index.php`).
+2. **Google Drive Backup & Auto-Backup:**
+   * Connect directly using your own Google Cloud OAuth 2.0 Client ID and Client Secret (no middleman proxy servers).
+   * Manual one-click backup or **automatic scheduled backups** (Hourly, Twice Daily, Daily, Weekly) to your Google Drive folder.
+   * Includes a token-authenticated cron URL for reliable cPanel/server cron execution on shared hosting.
+3. **Easy File & Google Drive Restore:**
+   * Drag-and-drop chunked `.vsabackup` upload that bypasses PHP `upload_max_filesize` and `post_max_size` limits.
+   * Restore from backups stored on your server path.
+   * Restore directly from Google Drive by browsing or entering your Google Drive `.vsabackup` file path.
+   * Serialized-safe and JSON-safe URL/path Search & Replace plus atomic shadow-prefix database swap.
+4. **Universal Server Compatibility:**
+   * Pure-PHP streaming `.vsabackup` engine (`VSABAK01`)—does not require `exec()`, `mysqldump`, `ZipArchive`, or raw `curl_init()`.
+   * Time-boxed resumable slices (REST API with automatic `admin-ajax.php` fallback) prevent timeouts on shared hosts and Cloudflare.
+
+== External Services ==
+
+When you choose to connect Google Drive for cloud backups or restores, this plugin communicates with Google's official OAuth 2.0 and Google Drive API v3 endpoints using your own Google Cloud OAuth Client credentials:
+
+* `https://accounts.google.com/o/oauth2/v2/auth` — User OAuth 2.0 authorization consent.
+* `https://oauth2.googleapis.com/token` and `https://oauth2.googleapis.com/revoke` — Exchanging, refreshing, and revoking OAuth tokens.
+* `https://www.googleapis.com/drive/v3` and `https://www.googleapis.com/upload/drive/v3` — Creating backup folders, listing `.vsabackup` files, and performing chunked uploads/downloads.
+
+No data is transmitted to Google unless you explicitly configure credentials and initiate a Google Drive connection, backup, browse, or restore. No data is sent to any developer-operated external server.
+
+* Google Terms of Service: https://policies.google.com/terms
+* Google Privacy Policy: https://policies.google.com/privacy
+
+== Installation ==
+
+1. Upload the `vsa-wp-migration` folder to `/wp-content/plugins/` or install via the WordPress Plugins screen.
+2. Activate the plugin through the **Plugins** menu in WordPress.
+3. Go to **VSA Migration** in the WordPress admin sidebar.
+
+== Frequently Asked Questions ==
+
+= What is a .vsabackup file? =
+It is an open, streamable single-file archive format (`VSABAK01`) created in pure PHP with CRC32 checksums and optional zlib compression, containing `manifest.json`, `database.sql`, and `wp-content` files.
+
+= Does this work on shared hosting with small PHP upload or timeout limits? =
+Yes. Backups, Google Drive transfers, uploads, and restores execute in small resumable chunks so they work even with 30-second timeouts and 2 MB upload limits.
+
+= Do I need to pay for any add-on for unlimited size or Google Drive? =
+No. All features—including unlimited-size chunked restore, custom server path storage, and Google Drive backup/restore—are included free of charge.
+
+== Changelog ==
+
+= 1.0.0 =
+* Initial release of VSA WP Migration.
