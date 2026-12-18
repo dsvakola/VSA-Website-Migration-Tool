@@ -72,7 +72,7 @@
 
 ### Repository Structure
 ```text
-VSA-WP-Migration-Plugin/
+VSA-Website-Migration-Tool/
 ├── README.md
 ├── LICENSE
 └── vsa-website-migration-tool/           # WordPress plugin root (ready to zip or upload to wp-content/plugins/)
@@ -94,4 +94,4 @@ VSA-WP-Migration-Plugin/
 ## Support & Credits
 
 Developed with care by **Prof. Dattaraj S. Vidyasagar** and **Prof. Yash Vidyasagar** for **Vidyasagar Academy** (https://vsa.edu.in/).  
-For questions, bug reports, or support: **softinquiry@vsa.edu.in** or open an issue on [GitHub](https://github.com/dsvakola/VSA-WP-Migration-Plugin/issues).
+For questions, bug reports, or support: **softinquiry@vsa.edu.in** or open an issue on [GitHub](https://github.com/dsvakola/VSA-Website-Migration-Tool/issues).

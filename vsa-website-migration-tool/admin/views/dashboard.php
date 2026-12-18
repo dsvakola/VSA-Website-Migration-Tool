@@ -35,7 +35,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 					<?php esc_html_e( 'Developed by Prof. Dattaraj S. Vidyasagar & Prof. Yash Vidyasagar for Vidyasagar Academy', 'vsa-website-migration-tool' ); ?>
 					&bull; <a href="https://vsa.edu.in/" target="_blank" rel="noopener noreferrer">https://vsa.edu.in/</a>
 					&bull; <a href="mailto:softinquiry@vsa.edu.in">softinquiry@vsa.edu.in</a>
-					&bull; <a href="https://github.com/dsvakola/VSA-WP-Migration-Plugin#readme" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'GitHub Docs & README', 'vsa-website-migration-tool' ); ?></a>
+					&bull; <a href="https://github.com/dsvakola/VSA-Website-Migration-Tool#readme" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'GitHub Docs & README', 'vsa-website-migration-tool' ); ?></a>
 				</p>
 			</div>
 		</div>

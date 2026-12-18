@@ -4,7 +4,7 @@ Tags: backup, migration, google drive, restore, clone
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.6
+Stable tag: 1.0.7
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -12,7 +12,7 @@ Standalone WordPress backup & migration plugin with single-file .vsabackup expor
 
 == Description ==
 
-Developed by **Prof. Dattaraj S. Vidyasagar** and **Prof. Yash Vidyasagar** for **Vidyasagar Academy** (https://vsa.edu.in/ | Support: softinquiry@vsa.edu.in | Source & Documentation: https://github.com/dsvakola/VSA-WP-Migration-Plugin).
+Developed by **Prof. Dattaraj S. Vidyasagar** and **Prof. Yash Vidyasagar** for **Vidyasagar Academy** (https://vsa.edu.in/ | Support: softinquiry@vsa.edu.in | Source & Documentation: https://github.com/dsvakola/VSA-Website-Migration-Tool).
 
 **VSA Website Migration Tool** is a 100% free, standalone WordPress backup and migration plugin built to work reliably on **any** server environment—shared hosting (cPanel, BigRock, DirectAdmin), VPS, dedicated servers, Nginx, Apache, LiteSpeed, IIS, and Cloudflare-proxied websites.
 
@@ -65,6 +65,9 @@ Yes. Backups, Google Drive transfers, uploads, and restores execute in small res
 No. All features—including unlimited-size chunked restore, custom server path storage, and Google Drive backup/restore—are included free of charge.
 
 == Changelog ==
+
+= 1.0.7 =
+* Updated GitHub source & documentation URLs across plugin UI, emails, plugin list links, and READMEs to `https://github.com/dsvakola/VSA-Website-Migration-Tool`.
 
 = 1.0.6 =
 * Renamed plugin title and slug to **VSA Website Migration Tool** (`vsa-website-migration-tool`) for full WordPress.org Plugin Directory naming and trademark compliance (zero Plugin Check errors and zero warnings).

@@ -575,7 +575,7 @@ class Notifier {
 							&nbsp;&middot;&nbsp;
 							<a href="mailto:softinquiry@vsa.edu.in" style="color:#135e96;text-decoration:none;">softinquiry@vsa.edu.in</a>
 							&nbsp;&middot;&nbsp;
-							<a href="https://github.com/dsvakola/VSA-WP-Migration-Plugin" target="_blank" rel="noopener noreferrer" style="color:#135e96;text-decoration:none;"><?php echo esc_html__( 'GitHub Docs', 'vsa-website-migration-tool' ); ?></a>
+							<a href="https://github.com/dsvakola/VSA-Website-Migration-Tool" target="_blank" rel="noopener noreferrer" style="color:#135e96;text-decoration:none;"><?php echo esc_html__( 'GitHub Docs', 'vsa-website-migration-tool' ); ?></a>
 						</p>
 					</td>
 				</tr>

@@ -133,7 +133,7 @@ class Plugin {
 			return $links;
 		}
 
-		$links[] = '<a href="https://github.com/dsvakola/VSA-WP-Migration-Plugin#readme" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Documentation (GitHub)', 'vsa-website-migration-tool' ) . '</a>';
+		$links[] = '<a href="https://github.com/dsvakola/VSA-Website-Migration-Tool#readme" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Documentation (GitHub)', 'vsa-website-migration-tool' ) . '</a>';
 		$links[] = '<a href="https://vsa.edu.in/" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Vidyasagar Academy', 'vsa-website-migration-tool' ) . '</a>';
 		$links[] = '<a href="mailto:softinquiry@vsa.edu.in">' . esc_html__( 'Support', 'vsa-website-migration-tool' ) . '</a>';
 
