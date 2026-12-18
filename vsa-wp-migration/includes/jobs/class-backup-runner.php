@@ -68,6 +68,14 @@ class Backup_Runner {
 		}
 		if ( 'gdrive' === $mode ) {
 			$destination = 'gdrive';
+			if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_Client' ) ) {
+				return new \WP_Error( 'gdrive_missing', __( 'Google Drive client module is unavailable.', 'vsa-wp-migration' ), array( 'status' => 500 ) );
+			}
+			$gd_client = new \VSA\WPM\GDrive\GDrive_Client();
+			$about     = $gd_client->get_about();
+			if ( is_wp_error( $about ) ) {
+				return new \WP_Error( $about->get_error_code(), $about->get_error_message(), array( 'status' => 400 ) );
+			}
 		}
 
 		$target_dir = $this->path_security->get_active_backup_dir();

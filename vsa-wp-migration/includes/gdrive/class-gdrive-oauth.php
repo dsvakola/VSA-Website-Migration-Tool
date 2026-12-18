@@ -200,10 +200,13 @@ class GDrive_OAuth {
 		$auth['expires_at'] = time() + max( 60, $expires_in - 60 );
 		$this->save_auth_data( $auth );
 
-		// Fetch connected account email for display clarity.
+		// Fetch connected account email and verify Google Drive API is enabled on the project.
 		$client = new GDrive_Client( $this );
 		$about  = $client->get_about();
-		if ( ! is_wp_error( $about ) && ! empty( $about['user']['emailAddress'] ) ) {
+		if ( is_wp_error( $about ) ) {
+			return $about;
+		}
+		if ( ! empty( $about['user']['emailAddress'] ) ) {
 			$auth['account_email'] = sanitize_email( $about['user']['emailAddress'] );
 			$this->save_auth_data( $auth );
 		}
