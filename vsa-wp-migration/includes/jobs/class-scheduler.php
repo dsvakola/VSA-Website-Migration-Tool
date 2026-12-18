@@ -158,7 +158,12 @@ class Scheduler {
 			}
 
 			$runner = new Backup_Runner();
-			$job    = $runner->start( array( 'mode' => 'gdrive' ) );
+			$job    = $runner->start(
+				array(
+					'mode'    => 'gdrive',
+					'trigger' => 'scheduled',
+				)
+			);
 			if ( is_wp_error( $job ) ) {
 				return array( 'status' => 'error', 'message' => $job->get_error_message() );
 			}

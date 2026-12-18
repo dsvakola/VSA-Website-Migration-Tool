@@ -74,8 +74,6 @@ class Plugin {
 	 * @return void
 	 */
 	public function init() {
-		load_plugin_textdomain( 'vsa-wp-migration', false, dirname( VSA_WPM_BASENAME ) . '/languages' );
-
 		$this->endpoints->register();
 		add_action( 'template_redirect', array( $this, 'maybe_render_maintenance_mode' ), 1 );
 

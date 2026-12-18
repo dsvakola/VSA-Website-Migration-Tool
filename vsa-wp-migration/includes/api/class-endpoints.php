@@ -12,6 +12,7 @@ namespace VSA\WPM\Api;
 
 use VSA\WPM\Compat;
 use VSA\WPM\Job_Manager;
+use VSA\WPM\Notifier;
 use VSA\WPM\Filesystem\Path_Security;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -77,6 +78,7 @@ class Endpoints {
 		$routes = array(
 			'/diagnostics'             => array( 'GET', 'route_diagnostics' ),
 			'/settings/save'           => array( 'POST', 'route_save_settings' ),
+			'/settings/test-email'     => array( 'POST', 'route_test_email' ),
 			'/backups'                 => array( 'GET', 'route_list_backups' ),
 			'/backups/delete'          => array( 'POST', 'route_delete_backup' ),
 			'/backups/validate-path'   => array( 'POST', 'route_validate_path' ),
@@ -159,6 +161,7 @@ class Endpoints {
 		$map = array(
 			'/diagnostics'             => 'route_diagnostics',
 			'/settings/save'           => 'route_save_settings',
+			'/settings/test-email'     => 'route_test_email',
 			'/backups'                 => 'route_list_backups',
 			'/backups/delete'          => 'route_delete_backup',
 			'/backups/validate-path'   => 'route_validate_path',
@@ -283,6 +286,25 @@ class Endpoints {
 		if ( isset( $params['local_retention'] ) ) {
 			$settings['local_retention'] = max( 0, min( 100, (int) $params['local_retention'] ) );
 		}
+		if ( isset( $params['email_notifications'] ) ) {
+			$settings['email_notifications'] = ! empty( $params['email_notifications'] ) ? 1 : 0;
+		}
+		if ( isset( $params['notification_email'] ) ) {
+			$raw_email = trim( sanitize_text_field( (string) $params['notification_email'] ) );
+			if ( '' !== $raw_email ) {
+				$clean_email = sanitize_email( $raw_email );
+				if ( '' === $clean_email || ! is_email( $clean_email ) ) {
+					return new \WP_Error(
+						'invalid_email',
+						__( 'Please enter a valid notification email address, or leave it blank to use the Site Admin Email.', 'vsa-wp-migration' ),
+						array( 'status' => 400 )
+					);
+				}
+				$settings['notification_email'] = $clean_email;
+			} else {
+				$settings['notification_email'] = '';
+			}
+		}
 		if ( isset( $params['gdrive_retention'] ) ) {
 			$settings['gdrive_retention'] = max( 0, min( 100, (int) $params['gdrive_retention'] ) );
 		}
@@ -318,6 +340,46 @@ class Endpoints {
 				'settings' => $settings,
 			)
 		);
+	}
+
+	/**
+	 * Send a sample completion notification email to verify wp_mail() delivery.
+	 *
+	 * @param \WP_REST_Request $request Request object.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function route_test_email( \WP_REST_Request $request ) {
+		$params    = $this->get_params( $request );
+		$raw_email = isset( $params['notification_email'] ) ? trim( sanitize_text_field( (string) $params['notification_email'] ) ) : '';
+		$recipient = '';
+
+		if ( '' !== $raw_email ) {
+			$recipient = sanitize_email( $raw_email );
+			if ( '' === $recipient || ! is_email( $recipient ) ) {
+				return new \WP_Error(
+					'invalid_email',
+					__( 'Please enter a valid email address before sending a test email.', 'vsa-wp-migration' ),
+					array( 'status' => 400 )
+				);
+			}
+		}
+
+		$notifier = new Notifier();
+		$res      = $notifier->send_test_email( $recipient );
+
+		if ( empty( $res['sent'] ) ) {
+			return new \WP_Error(
+				'test_email_failed',
+				sprintf(
+					/* translators: %s: recipient email */
+					__( 'WordPress wp_mail() could not deliver the test email to %s. On local servers (XAMPP) or unconfigured hosts, configure SMTP.', 'vsa-wp-migration' ),
+					$res['recipient'] ? $res['recipient'] : get_option( 'admin_email', '' )
+				),
+				array( 'status' => 500 )
+			);
+		}
+
+		return rest_ensure_response( $res );
 	}
 
 	/**

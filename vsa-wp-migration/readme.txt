@@ -4,7 +4,7 @@ Tags: backup, migration, google drive, restore, clone
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -65,6 +65,12 @@ Yes. Backups, Google Drive transfers, uploads, and restores execute in small res
 No. All features—including unlimited-size chunked restore, custom server path storage, and Google Drive backup/restore—are included free of charge.
 
 == Changelog ==
+
+= 1.0.4 =
+* Added professional HTML email notifications (with Vidyasagar Academy footer) upon completion of automatic/manual Google Drive backups, simple file backups, and website restorations.
+* Included YYYY-MM-DD date, completion time, duration, archive size, and direct Google Drive file & folder links in backup emails.
+* Added notification toggle, custom recipient email setting, and one-click "Send Test Email" under Settings & Diagnostics.
+* Removed deprecated `load_plugin_textdomain()` call for WordPress.org Plugin Check compliance.
 
 = 1.0.3 =
 * Added the official VSA WP Migration plugin icon in the dashboard header alongside the Vidyasagar Academy crest.

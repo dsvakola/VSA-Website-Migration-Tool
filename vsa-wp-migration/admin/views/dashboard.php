@@ -381,6 +381,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 					<input type="number" id="vsa-sched-retention" min="0" max="100" value="<?php echo esc_attr( isset( $settings['gdrive_retention'] ) ? (int) $settings['gdrive_retention'] : 5 ); ?>">
 				</div>
 				<button type="button" id="vsa-save-schedule-btn" class="button button-primary" <?php disabled( empty( $gdrive['connected'] ) ); ?>><?php esc_html_e( 'Save Schedule Settings', 'vsa-wp-migration' ); ?></button>
+				<p class="description" style="margin-top:8px;"><?php esc_html_e( 'A detailed completion email with YYYY-MM-DD date, time, and Google Drive links is sent automatically after every scheduled backup.', 'vsa-wp-migration' ); ?></p>
 
 				<hr>
 				<h4><?php esc_html_e( 'cPanel / External Cron URL (Recommended for Shared Hosting)', 'vsa-wp-migration' ); ?></h4>
@@ -406,7 +407,22 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 					<label for="vsa-set-local-retention"><?php esc_html_e( 'Keep Latest N Local Server Backups (0 = unlimited)', 'vsa-wp-migration' ); ?></label>
 					<input type="number" id="vsa-set-local-retention" min="0" max="100" value="<?php echo esc_attr( isset( $settings['local_retention'] ) ? (int) $settings['local_retention'] : 5 ); ?>">
 				</div>
-				<button type="button" id="vsa-save-general-settings" class="button button-primary"><?php esc_html_e( 'Save Settings', 'vsa-wp-migration' ); ?></button>
+				<hr>
+				<h3><?php esc_html_e( 'Completion Email Notifications', 'vsa-wp-migration' ); ?></h3>
+				<div class="vsa-field">
+					<label>
+						<input type="checkbox" id="vsa-set-email-notify" <?php checked( ! isset( $settings['email_notifications'] ) || ! empty( $settings['email_notifications'] ) ); ?>>
+						<?php esc_html_e( 'Send professional HTML summary email after Google Drive backups, simple file backups, and website restorations', 'vsa-wp-migration' ); ?>
+					</label>
+				</div>
+				<div class="vsa-field">
+					<label for="vsa-set-notify-email"><?php esc_html_e( 'Notification Recipient Email (blank = WordPress Site Admin Email)', 'vsa-wp-migration' ); ?></label>
+					<input type="email" id="vsa-set-notify-email" class="regular-text" value="<?php echo esc_attr( isset( $settings['notification_email'] ) ? $settings['notification_email'] : '' ); ?>" placeholder="<?php echo esc_attr( get_option( 'admin_email', '' ) ); ?>">
+				</div>
+				<div class="vsa-btn-row">
+					<button type="button" id="vsa-save-general-settings" class="button button-primary"><?php esc_html_e( 'Save Settings', 'vsa-wp-migration' ); ?></button>
+					<button type="button" id="vsa-send-test-email" class="button"><?php esc_html_e( 'Send Test Email', 'vsa-wp-migration' ); ?></button>
+				</div>
 				<p id="vsa-settings-msg" class="description"></p>
 			</div>
 

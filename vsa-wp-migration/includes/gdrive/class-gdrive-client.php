@@ -166,7 +166,7 @@ class GDrive_Client {
 	 * @param string              $folder_path Target folder path on Drive.
 	 * @param array<string,mixed> $cursor      Upload cursor (passed by ref).
 	 * @param int                 $budget_sec  Time budget in seconds.
-	 * @return array{done:bool,uploaded_bytes:int,total_bytes:int,file_id:string}|\WP_Error
+	 * @return array{done:bool,uploaded_bytes:int,total_bytes:int,file_id:string,folder_id:string}|\WP_Error
 	 */
 	public function upload_file_slice( $local_path, $filename, $folder_path, array &$cursor, $budget_sec = 8 ) {
 		if ( ! is_readable( $local_path ) ) {
@@ -191,6 +191,7 @@ class GDrive_Client {
 				'upload_uri' => $session_uri,
 				'offset'     => 0,
 				'file_id'    => '',
+				'folder_id'  => (string) $folder_id,
 			);
 		}
 
@@ -278,6 +279,7 @@ class GDrive_Client {
 			'uploaded_bytes' => min( $total_size, (int) $cursor['offset'] ),
 			'total_bytes'    => $total_size,
 			'file_id'        => (string) $cursor['file_id'],
+			'folder_id'      => isset( $cursor['folder_id'] ) ? (string) $cursor['folder_id'] : '',
 		);
 	}
 

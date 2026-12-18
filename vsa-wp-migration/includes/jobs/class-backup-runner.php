@@ -12,6 +12,7 @@ namespace VSA\WPM\Jobs;
 
 use VSA\WPM\Compat;
 use VSA\WPM\Job_Manager;
+use VSA\WPM\Notifier;
 use VSA\WPM\Archive\VSA_Writer;
 use VSA\WPM\Database\DB_Exporter;
 use VSA\WPM\Filesystem\File_Scanner;
@@ -96,6 +97,7 @@ class Backup_Runner {
 
 		$job_params = array(
 			'mode'                     => $mode,
+			'trigger'                  => isset( $params['trigger'] ) && 'scheduled' === $params['trigger'] ? 'scheduled' : 'manual',
 			'destination'              => $destination,
 			'target_dir'               => $target_dir,
 			'archive_name'             => $name,
@@ -485,8 +487,12 @@ class Backup_Runner {
 		);
 
 		if ( $res['done'] ) {
-			$job['result']['gdrive_file_id']   = $res['file_id'];
-			$job['result']['gdrive_file_path'] = trailingslashit( $job['params']['gdrive_folder_path'] ) . $job['params']['archive_name'];
+			$oauth_status                         = ( new \VSA\WPM\GDrive\GDrive_OAuth() )->get_status();
+			$job['result']['gdrive_file_id']      = $res['file_id'];
+			$job['result']['gdrive_folder_id']    = isset( $res['folder_id'] ) ? (string) $res['folder_id'] : '';
+			$job['result']['gdrive_file_path']    = trailingslashit( $job['params']['gdrive_folder_path'] ) . $job['params']['archive_name'];
+			$job['result']['gdrive_account_email'] = isset( $oauth_status['account_email'] ) ? (string) $oauth_status['account_email'] : '';
+			$job['result']['file_size']           = (int) $res['total_bytes'];
 			$this->job_manager->add_log( $job, 'Uploaded to Google Drive: ' . $job['result']['gdrive_file_path'] );
 
 			// Apply Google Drive retention policy.
@@ -537,12 +543,17 @@ class Backup_Runner {
 		}
 
 		$job['result']['archive_name'] = $archive_name;
+		$job['result']['completed_at'] = time();
 		$job['status']                 = 'completed';
 		$job['phase']                  = 'completed';
 		$job['progress']               = 100;
 		$job['message']                = __( 'Backup completed successfully!', 'vsa-wp-migration' );
 
 		$this->job_manager->add_log( $job, 'Backup job completed.' );
+
+		$notifier = new Notifier();
+		$notifier->send_job_completion_email( $job, $this->job_manager );
+
 		$this->job_manager->cleanup_job_temp( $job['id'] );
 		delete_transient( 'vsa_wpm_active_backup_lock' );
 

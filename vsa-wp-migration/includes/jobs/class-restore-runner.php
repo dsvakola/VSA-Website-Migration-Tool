@@ -13,6 +13,7 @@ namespace VSA\WPM\Jobs;
 
 use VSA\WPM\Compat;
 use VSA\WPM\Job_Manager;
+use VSA\WPM\Notifier;
 use VSA\WPM\Archive\VSA_Reader;
 use VSA\WPM\Database\DB_Importer;
 use VSA\WPM\Database\Search_Replace;
@@ -170,6 +171,7 @@ class Restore_Runner {
 			}
 		}
 
+		$settings = get_option( 'vsa_wpm_settings', array() );
 		$job_type = ( 'gdrive' === $source ) ? 'restore_gdrive' : 'restore_file';
 		$job      = $this->job_manager->create_job(
 			$job_type,
@@ -179,6 +181,8 @@ class Restore_Runner {
 				'delete_on_finish' => $delete_on_finish,
 				'gdrive_file_id'   => $gdrive_file_id,
 				'gdrive_path'      => $gdrive_path,
+				'notify_enabled'   => ( ! is_array( $settings ) || ! isset( $settings['email_notifications'] ) || ! empty( $settings['email_notifications'] ) ) ? 1 : 0,
+				'notify_email'     => ( is_array( $settings ) && ! empty( $settings['notification_email'] ) ) ? sanitize_email( (string) $settings['notification_email'] ) : sanitize_email( (string) get_option( 'admin_email', '' ) ),
 			)
 		);
 
@@ -700,11 +704,17 @@ class Restore_Runner {
 
 		$this->job_manager->cleanup_job_temp( $job['id'] );
 
-		$job['status']   = 'completed';
-		$job['phase']    = 'completed';
-		$job['progress'] = 100;
-		$job['message']  = __( 'Website restored successfully! Please log in again if your session changed.', 'vsa-wp-migration' );
+		$job['result']['completed_at'] = time();
+		$job['status']                 = 'completed';
+		$job['phase']                  = 'completed';
+		$job['progress']               = 100;
+		$job['message']                = __( 'Website restored successfully! Please log in again if your session changed.', 'vsa-wp-migration' );
 		$this->job_manager->add_log( $job, 'Atomic database swap and cleanup completed.' );
+
+		$override_recipient = isset( $job['params']['notify_email'] ) ? (string) $job['params']['notify_email'] : '';
+		$override_enabled   = isset( $job['params']['notify_enabled'] ) ? ! empty( $job['params']['notify_enabled'] ) : null;
+		$notifier           = new Notifier();
+		$notifier->send_job_completion_email( $job, $this->job_manager, $override_recipient, $override_enabled );
 
 		return true;
 	}

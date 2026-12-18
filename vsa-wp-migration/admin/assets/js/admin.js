@@ -859,15 +859,41 @@
 			try {
 				await apiRequest('/settings/save', 'POST', {
 					storage_path: qs('vsa-set-storage-path').value.trim(),
-					local_retention: parseInt(qs('vsa-set-local-retention').value || '5', 10)
+					local_retention: parseInt(qs('vsa-set-local-retention').value || '5', 10),
+					email_notifications: qs('vsa-set-email-notify') && qs('vsa-set-email-notify').checked ? 1 : 0,
+					notification_email: qs('vsa-set-notify-email') ? qs('vsa-set-notify-email').value.trim() : ''
 				});
 				msg.textContent = 'Settings saved successfully.';
 				msg.style.color = '#005c12';
-				showTopNotice('Storage & general settings saved successfully.', 'success');
+				showTopNotice('Storage & email notification settings saved successfully.', 'success');
 			} catch (err) {
 				msg.textContent = err.message;
 				msg.style.color = '#b32d2e';
 				showTopNotice(err.message, 'error');
+			}
+		});
+	}
+
+	// Send Test Notification Email
+	if (qs('vsa-send-test-email')) {
+		qs('vsa-send-test-email').addEventListener('click', async function () {
+			const msg = qs('vsa-settings-msg');
+			const btn = qs('vsa-send-test-email');
+			btn.disabled = true;
+			try {
+				const res = await apiRequest('/settings/test-email', 'POST', {
+					notification_email: qs('vsa-set-notify-email') ? qs('vsa-set-notify-email').value.trim() : ''
+				});
+				const text = 'Test notification email sent to ' + (res.recipient || 'admin email') + '.';
+				msg.textContent = text;
+				msg.style.color = '#005c12';
+				showTopNotice(text, 'success');
+			} catch (err) {
+				msg.textContent = err.message;
+				msg.style.color = '#b32d2e';
+				showTopNotice(err.message, 'error');
+			} finally {
+				btn.disabled = false;
 			}
 		});
 	}
