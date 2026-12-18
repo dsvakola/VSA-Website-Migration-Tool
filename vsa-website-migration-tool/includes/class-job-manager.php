@@ -55,7 +55,7 @@ class Job_Manager {
 	public function sanitize_job_id( $job_id ) {
 		$job_id = preg_replace( '/[^a-zA-Z0-9\-]/', '', (string) $job_id );
 		if ( strlen( $job_id ) < 8 ) {
-			return new \WP_Error( 'invalid_job_id', __( 'Invalid job ID.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'invalid_job_id', __( 'Invalid job ID.', 'vsa-website-migration-tool' ) );
 		}
 		return $job_id;
 	}
@@ -77,7 +77,7 @@ class Job_Manager {
 			'status'     => 'running', // running | completed | failed | cancelled
 			'phase'      => 'init',
 			'progress'   => 0,
-			'message'    => __( 'Initializing job...', 'vsa-wp-migration' ),
+			'message'    => __( 'Initializing job...', 'vsa-website-migration-tool' ),
 			'created_at' => $now,
 			'updated_at' => $now,
 			'params'     => $params,
@@ -122,18 +122,18 @@ class Job_Manager {
 
 		$file = $this->get_jobs_dir() . '/' . $job_id . '.json';
 		if ( ! is_readable( $file ) ) {
-			return new \WP_Error( 'job_not_found', __( 'Backup/restore job state not found.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'job_not_found', __( 'Backup/restore job state not found.', 'vsa-website-migration-tool' ) );
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		$raw = file_get_contents( $file );
 		if ( false === $raw ) {
-			return new \WP_Error( 'job_read_failed', __( 'Could not read job state file.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'job_read_failed', __( 'Could not read job state file.', 'vsa-website-migration-tool' ) );
 		}
 
 		$data = json_decode( $raw, true );
 		if ( ! is_array( $data ) ) {
-			return new \WP_Error( 'job_corrupt', __( 'Job state file is corrupted.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'job_corrupt', __( 'Job state file is corrupted.', 'vsa-website-migration-tool' ) );
 		}
 
 		return $data;
@@ -162,12 +162,12 @@ class Job_Manager {
 		$json   = wp_json_encode( $state, JSON_PRETTY_PRINT );
 
 		if ( false === $json ) {
-			return new \WP_Error( 'job_encode_failed', __( 'Failed to encode job state.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'job_encode_failed', __( 'Failed to encode job state.', 'vsa-website-migration-tool' ) );
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 		if ( false === @file_put_contents( $tmp, $json, LOCK_EX ) ) {
-			return new \WP_Error( 'job_write_failed', __( 'Failed to write job state file.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'job_write_failed', __( 'Failed to write job state file.', 'vsa-website-migration-tool' ) );
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
@@ -177,7 +177,7 @@ class Job_Manager {
 			$ok = @file_put_contents( $target, $json, LOCK_EX );
 			wp_delete_file( $tmp );
 			if ( false === $ok ) {
-				return new \WP_Error( 'job_rename_failed', __( 'Failed to commit job state update.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'job_rename_failed', __( 'Failed to commit job state update.', 'vsa-website-migration-tool' ) );
 			}
 		}
 

@@ -101,7 +101,7 @@ class GDrive_Browser {
 	public function resolve_file_by_path( $full_path ) {
 		$clean = trim( str_replace( '\\', '/', $full_path ) );
 		if ( '' === $clean ) {
-			return new \WP_Error( 'empty_gdrive_path', __( 'Please specify a Google Drive backup file path.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'empty_gdrive_path', __( 'Please specify a Google Drive backup file path.', 'vsa-website-migration-tool' ) );
 		}
 
 		// If no slashes, check if it exists in root or configured backup folder.

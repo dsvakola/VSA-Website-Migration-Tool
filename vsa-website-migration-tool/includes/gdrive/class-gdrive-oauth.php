@@ -68,7 +68,7 @@ class GDrive_OAuth {
 		$scope_mode    = isset( $params['scope_mode'] ) ? sanitize_text_field( (string) $params['scope_mode'] ) : 'drive.file';
 
 		if ( '' === $client_id ) {
-			return new \WP_Error( 'missing_client_id', __( 'Please enter your Google Cloud Client ID.', 'vsa-wp-migration' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'missing_client_id', __( 'Please enter your Google Cloud Client ID.', 'vsa-website-migration-tool' ), array( 'status' => 400 ) );
 		}
 
 		$existing = $this->load_auth_data();
@@ -77,7 +77,7 @@ class GDrive_OAuth {
 		}
 
 		if ( '' === $client_secret ) {
-			return new \WP_Error( 'missing_client_secret', __( 'Please enter your Google Cloud Client Secret.', 'vsa-wp-migration' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'missing_client_secret', __( 'Please enter your Google Cloud Client Secret.', 'vsa-website-migration-tool' ), array( 'status' => 400 ) );
 		}
 
 		$scope_mode = in_array( $scope_mode, array( 'drive.file', 'drive' ), true ) ? $scope_mode : 'drive.file';
@@ -111,7 +111,7 @@ class GDrive_OAuth {
 	public function get_authorization_url() {
 		$auth = $this->load_auth_data();
 		if ( empty( $auth['client_id'] ) || empty( $auth['client_secret'] ) ) {
-			return new \WP_Error( 'missing_credentials', __( 'Save your Google Client ID and Client Secret first.', 'vsa-wp-migration' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'missing_credentials', __( 'Save your Google Client ID and Client Secret first.', 'vsa-website-migration-tool' ), array( 'status' => 400 ) );
 		}
 
 		$settings   = get_option( 'vsa_wpm_settings', array() );
@@ -155,17 +155,17 @@ class GDrive_OAuth {
 		delete_transient( 'vsa_wpm_gdrive_state_' . get_current_user_id() );
 
 		if ( '' === $expected_state || '' === $state || ! hash_equals( $expected_state, $state ) ) {
-			return new \WP_Error( 'invalid_state', __( 'Invalid or expired Google OAuth state token. Please try connecting again.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'invalid_state', __( 'Invalid or expired Google OAuth state token. Please try connecting again.', 'vsa-website-migration-tool' ) );
 		}
 
 		$code = isset( $query['code'] ) ? sanitize_text_field( wp_unslash( (string) $query['code'] ) ) : '';
 		if ( '' === $code ) {
-			return new \WP_Error( 'missing_code', __( 'Google did not return an authorization code.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'missing_code', __( 'Google did not return an authorization code.', 'vsa-website-migration-tool' ) );
 		}
 
 		$auth = $this->load_auth_data();
 		if ( empty( $auth['client_id'] ) || empty( $auth['client_secret'] ) ) {
-			return new \WP_Error( 'missing_credentials', __( 'Google Client credentials are missing.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'missing_credentials', __( 'Google Client credentials are missing.', 'vsa-website-migration-tool' ) );
 		}
 
 		$response = wp_remote_post(
@@ -188,7 +188,7 @@ class GDrive_OAuth {
 
 		$body = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( ! is_array( $body ) || empty( $body['access_token'] ) ) {
-			$err = isset( $body['error_description'] ) ? $body['error_description'] : __( 'Failed to obtain Google OAuth access token.', 'vsa-wp-migration' );
+			$err = isset( $body['error_description'] ) ? $body['error_description'] : __( 'Failed to obtain Google OAuth access token.', 'vsa-website-migration-tool' );
 			return new \WP_Error( 'token_exchange_failed', (string) $err );
 		}
 
@@ -222,7 +222,7 @@ class GDrive_OAuth {
 	public function get_valid_access_token() {
 		$auth = $this->load_auth_data();
 		if ( empty( $auth['client_id'] ) || empty( $auth['client_secret'] ) || empty( $auth['refresh_token'] ) ) {
-			return new \WP_Error( 'gdrive_not_connected', __( 'Google Drive is not connected. Please authorize your Google account first.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'gdrive_not_connected', __( 'Google Drive is not connected. Please authorize your Google account first.', 'vsa-website-migration-tool' ) );
 		}
 
 		if ( ! empty( $auth['access_token'] ) && ! empty( $auth['expires_at'] ) && time() < (int) $auth['expires_at'] ) {
@@ -248,7 +248,7 @@ class GDrive_OAuth {
 
 		$body = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( ! is_array( $body ) || empty( $body['access_token'] ) ) {
-			$err = isset( $body['error_description'] ) ? $body['error_description'] : __( 'Google Drive token refresh failed. Please reconnect Google Drive.', 'vsa-wp-migration' );
+			$err = isset( $body['error_description'] ) ? $body['error_description'] : __( 'Google Drive token refresh failed. Please reconnect Google Drive.', 'vsa-website-migration-tool' );
 			return new \WP_Error( 'token_refresh_failed', (string) $err );
 		}
 

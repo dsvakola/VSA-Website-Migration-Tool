@@ -3,7 +3,7 @@
  * Resumable Shadow-Prefix Database Importer & Collation Normalizer.
  *
  * Imports database.sql into temporary shadow tables, applies serialized-safe
- * search-and-replace across rows, preserves active target VSA WP Migration
+ * search-and-replace across rows, preserves active target VSA Website Migration Tool
  * settings, and atomically swaps shadow tables into live prefix.
  *
  * @package VSA_WPM
@@ -38,7 +38,7 @@ class DB_Importer {
 		global $wpdb;
 
 		if ( ! is_readable( $sql_file ) ) {
-			return new \WP_Error( 'sql_missing', __( 'Extracted database.sql file not found.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'sql_missing', __( 'Extracted database.sql file not found.', 'vsa-website-migration-tool' ) );
 		}
 
 		$start      = microtime( true );
@@ -68,7 +68,7 @@ class DB_Importer {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$fp = @fopen( $sql_file, 'rb' );
 		if ( ! $fp ) {
-			return new \WP_Error( 'sql_open_failed', __( 'Could not open database.sql for import.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'sql_open_failed', __( 'Could not open database.sql for import.', 'vsa-website-migration-tool' ) );
 		}
 
 		fseek( $fp, (int) $cursor['offset'] );
@@ -272,7 +272,7 @@ class DB_Importer {
 
 	/**
 	 * Atomically swap shadow tables into the live WordPress prefix, preserving
-	 * active VSA WP Migration settings & Google Drive credentials.
+	 * active VSA Website Migration Tool settings & Google Drive credentials.
 	 *
 	 * @param string $shadow_prefix Shadow table prefix.
 	 * @param string $old_prefix    Source table prefix from backup manifest.
@@ -330,7 +330,7 @@ class DB_Importer {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$shadow_rows = $wpdb->get_results( $wpdb->prepare( 'SHOW FULL TABLES LIKE %s', $like_shadow ), ARRAY_N );
 		if ( empty( $shadow_rows ) ) {
-			return new \WP_Error( 'no_shadow_tables', __( 'No imported tables found for swap.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'no_shadow_tables', __( 'No imported tables found for swap.', 'vsa-website-migration-tool' ) );
 		}
 
 		$archive_prefix = 'vsaold_' . substr( md5( $shadow_prefix ), 0, 6 ) . '_';
@@ -395,7 +395,7 @@ class DB_Importer {
 			wp_cache_flush();
 		}
 
-		// Restore target site's VSA WP Migration settings & GDrive credentials + clear rewrite rules for regeneration.
+		// Restore target site's VSA Website Migration Tool settings & GDrive credentials + clear rewrite rules for regeneration.
 		if ( null !== $preserved_settings ) {
 			update_option( 'vsa_wpm_settings', $preserved_settings, false );
 		}

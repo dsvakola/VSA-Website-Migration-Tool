@@ -74,19 +74,19 @@ class Notifier {
 		$extra_note  = '';
 
 		$rows[] = array(
-			'label' => __( 'Website', 'vsa-wp-migration' ),
+			'label' => __( 'Website', 'vsa-website-migration-tool' ),
 			'value' => $site_name . ' (' . $site_url . ')',
 		);
 		$rows[] = array(
-			'label' => __( 'Date (YYYY-MM-DD)', 'vsa-wp-migration' ),
+			'label' => __( 'Date (YYYY-MM-DD)', 'vsa-website-migration-tool' ),
 			'value' => $date_ymd,
 		);
 		$rows[] = array(
-			'label' => __( 'Completion Time', 'vsa-wp-migration' ),
+			'label' => __( 'Completion Time', 'vsa-website-migration-tool' ),
 			'value' => $time_str,
 		);
 		$rows[] = array(
-			'label' => __( 'Duration', 'vsa-wp-migration' ),
+			'label' => __( 'Duration', 'vsa-website-migration-tool' ),
 			'value' => $duration_str,
 		);
 
@@ -96,21 +96,21 @@ class Notifier {
 			$trigger_text = $is_scheduled
 				? sprintf(
 					/* translators: %s: backup frequency */
-					__( 'Automatic Scheduled Google Drive Backup (%s)', 'vsa-wp-migration' ),
+					__( 'Automatic Scheduled Google Drive Backup (%s)', 'vsa-website-migration-tool' ),
 					$freq_label
 				)
-				: __( 'Manual Google Drive Backup', 'vsa-wp-migration' );
+				: __( 'Manual Google Drive Backup', 'vsa-website-migration-tool' );
 
 			$subject = sprintf(
 				/* translators: 1: site name, 2: date YYYY-MM-DD */
-				__( 'VSA WP Backup successfully completed on your Google Drive — %1$s (%2$s)', 'vsa-wp-migration' ),
+				__( 'VSA Website Backup successfully completed on your Google Drive — %1$s (%2$s)', 'vsa-website-migration-tool' ),
 				$site_name,
 				$date_ymd
 			);
 			$heading = $is_scheduled
-				? __( 'Automatic Google Drive Backup Completed', 'vsa-wp-migration' )
-				: __( 'Google Drive Backup Completed', 'vsa-wp-migration' );
-			$intro   = __( 'Your complete WordPress website database and files have been securely packaged into a single .vsabackup archive and uploaded to your Google Drive.', 'vsa-wp-migration' );
+				? __( 'Automatic Google Drive Backup Completed', 'vsa-website-migration-tool' )
+				: __( 'Google Drive Backup Completed', 'vsa-website-migration-tool' );
+			$intro   = __( 'Your complete WordPress website database and files have been securely packaged into a single .vsabackup archive and uploaded to your Google Drive.', 'vsa-website-migration-tool' );
 
 			$file_id      = isset( $result['gdrive_file_id'] ) ? (string) $result['gdrive_file_id'] : '';
 			$folder_id    = isset( $result['gdrive_folder_id'] ) ? (string) $result['gdrive_folder_id'] : '';
@@ -121,137 +121,137 @@ class Notifier {
 			$file_url   = '' !== $file_id ? 'https://drive.google.com/file/d/' . rawurlencode( $file_id ) . '/view' : '';
 			$folder_url = '' !== $folder_id ? 'https://drive.google.com/drive/folders/' . rawurlencode( $folder_id ) : 'https://drive.google.com/drive/my-drive';
 
-			$rows[] = array( 'label' => __( 'Operation Type', 'vsa-wp-migration' ), 'value' => $trigger_text );
+			$rows[] = array( 'label' => __( 'Operation Type', 'vsa-website-migration-tool' ), 'value' => $trigger_text );
 			if ( '' !== $archive_name ) {
 				$rows[] = array(
-					'label' => __( 'Backup File (.vsabackup)', 'vsa-wp-migration' ),
+					'label' => __( 'Backup File (.vsabackup)', 'vsa-website-migration-tool' ),
 					'value' => '' !== $file_size ? $archive_name . ' (' . $file_size . ')' : $archive_name,
 				);
 			}
 			$rows[] = array(
-				'label' => __( 'Backed Up Content', 'vsa-wp-migration' ),
+				'label' => __( 'Backed Up Content', 'vsa-website-migration-tool' ),
 				'value' => sprintf(
 					/* translators: 1: DB tables count, 2: archived files count */
-					__( '%1$d database tables, %2$d wp-content files', 'vsa-wp-migration' ),
+					__( '%1$d database tables, %2$d wp-content files', 'vsa-website-migration-tool' ),
 					$tables_count,
 					$files_done
 				),
 			);
 			if ( '' !== $drive_email ) {
-				$rows[] = array( 'label' => __( 'Google Drive Account', 'vsa-wp-migration' ), 'value' => $drive_email );
+				$rows[] = array( 'label' => __( 'Google Drive Account', 'vsa-website-migration-tool' ), 'value' => $drive_email );
 			}
 			$rows[] = array(
-				'label' => __( 'Google Drive Path', 'vsa-wp-migration' ),
+				'label' => __( 'Google Drive Path', 'vsa-website-migration-tool' ),
 				'value' => '' !== $drive_path ? $drive_path : $folder_path,
 			);
 			if ( '' !== $file_url ) {
 				$rows[]        = array(
-					'label' => __( 'Google Drive File Link', 'vsa-wp-migration' ),
+					'label' => __( 'Google Drive File Link', 'vsa-website-migration-tool' ),
 					'url'   => $file_url,
 					'value' => $file_url,
 				);
 				$cta_buttons[] = array(
-					'label'   => __( 'Open Backup File in Google Drive', 'vsa-wp-migration' ),
+					'label'   => __( 'Open Backup File in Google Drive', 'vsa-website-migration-tool' ),
 					'url'     => $file_url,
 					'primary' => true,
 				);
 			}
 			$rows[]        = array(
-				'label' => __( 'Google Drive Folder Link', 'vsa-wp-migration' ),
+				'label' => __( 'Google Drive Folder Link', 'vsa-website-migration-tool' ),
 				'url'   => $folder_url,
 				'value' => $folder_url,
 			);
 			$cta_buttons[] = array(
-				'label'   => __( 'Open Drive Backup Folder', 'vsa-wp-migration' ),
+				'label'   => __( 'Open Drive Backup Folder', 'vsa-website-migration-tool' ),
 				'url'     => $folder_url,
 				'primary' => '' === $file_url,
 			);
 		} elseif ( 0 === strpos( $job_type, 'restore_' ) ) {
 			$source = isset( $params['source'] ) ? (string) $params['source'] : 'upload';
 			if ( 'gdrive' === $source ) {
-				$source_label = __( 'Website Restoration from Google Drive', 'vsa-wp-migration' );
+				$source_label = __( 'Website Restoration from Google Drive', 'vsa-website-migration-tool' );
 				$location     = ! empty( $params['gdrive_path'] ) ? (string) $params['gdrive_path'] : ( ! empty( $params['gdrive_file_id'] ) ? 'Drive File ID: ' . (string) $params['gdrive_file_id'] : '/VSA-WP-Backups' );
 			} elseif ( 'server' === $source ) {
-				$source_label = __( 'Website Restoration from Server Backup', 'vsa-wp-migration' );
+				$source_label = __( 'Website Restoration from Server Backup', 'vsa-website-migration-tool' );
 				$location     = isset( $params['archive_path'] ) ? (string) $params['archive_path'] : '';
 			} else {
-				$source_label = __( 'Website Restoration from Uploaded .vsabackup', 'vsa-wp-migration' );
-				$location     = __( 'Uploaded .vsabackup archive', 'vsa-wp-migration' );
+				$source_label = __( 'Website Restoration from Uploaded .vsabackup', 'vsa-website-migration-tool' );
+				$location     = __( 'Uploaded .vsabackup archive', 'vsa-website-migration-tool' );
 			}
 
 			$subject = sprintf(
 				/* translators: 1: site name, 2: date YYYY-MM-DD */
-				__( 'VSA WP Migration: Website restoration completed — %1$s (%2$s)', 'vsa-wp-migration' ),
+				__( 'VSA Website Migration Tool: Website restoration completed — %1$s (%2$s)', 'vsa-website-migration-tool' ),
 				$site_name,
 				$date_ymd
 			);
-			$heading = __( 'Website Restoration Completed', 'vsa-wp-migration' );
-			$intro   = __( 'Your WordPress website database and files have been restored cleanly using atomic table swap and serialized-safe URL replacement.', 'vsa-wp-migration' );
+			$heading = __( 'Website Restoration Completed', 'vsa-website-migration-tool' );
+			$intro   = __( 'Your WordPress website database and files have been restored cleanly using atomic table swap and serialized-safe URL replacement.', 'vsa-website-migration-tool' );
 
-			$rows[] = array( 'label' => __( 'Operation Type', 'vsa-wp-migration' ), 'value' => $source_label );
+			$rows[] = array( 'label' => __( 'Operation Type', 'vsa-website-migration-tool' ), 'value' => $source_label );
 			if ( '' !== $location ) {
-				$rows[] = array( 'label' => __( 'Backup Source', 'vsa-wp-migration' ), 'value' => $location );
+				$rows[] = array( 'label' => __( 'Backup Source', 'vsa-website-migration-tool' ), 'value' => $location );
 			}
 			$rows[] = array(
-				'label' => __( 'Restored Content', 'vsa-wp-migration' ),
+				'label' => __( 'Restored Content', 'vsa-website-migration-tool' ),
 				'value' => sprintf(
 					/* translators: %d: files count */
-					__( 'Database swapped + %d wp-content files applied', 'vsa-wp-migration' ),
+					__( 'Database swapped + %d wp-content files applied', 'vsa-website-migration-tool' ),
 					$files_done
 				),
 			);
 
-			$extra_note    = __( 'Tip: If this backup came from another domain or user set, please log in to WordPress Admin again and verify Settings → Permalinks.', 'vsa-wp-migration' );
+			$extra_note    = __( 'Tip: If this backup came from another domain or user set, please log in to WordPress Admin again and verify Settings → Permalinks.', 'vsa-website-migration-tool' );
 			$cta_buttons[] = array(
-				'label'   => __( 'Visit Restored Website', 'vsa-wp-migration' ),
+				'label'   => __( 'Visit Restored Website', 'vsa-website-migration-tool' ),
 				'url'     => $site_url,
 				'primary' => true,
 			);
 			$cta_buttons[] = array(
-				'label'   => __( 'Open WordPress Admin', 'vsa-wp-migration' ),
-				'url'     => admin_url( 'admin.php?page=vsa-wp-migration' ),
+				'label'   => __( 'Open WordPress Admin', 'vsa-website-migration-tool' ),
+				'url'     => admin_url( 'admin.php?page=vsa-website-migration-tool' ),
 				'primary' => false,
 			);
 		} else {
 			$dest      = isset( $params['destination'] ) ? (string) $params['destination'] : 'download';
 			$is_server = ( 'server' === $dest );
 			$dest_text = $is_server
-				? __( 'Simple File Backup (Stored on Server)', 'vsa-wp-migration' )
-				: __( 'Simple File Backup (Direct Download)', 'vsa-wp-migration' );
+				? __( 'Simple File Backup (Stored on Server)', 'vsa-website-migration-tool' )
+				: __( 'Simple File Backup (Direct Download)', 'vsa-website-migration-tool' );
 
 			$subject = sprintf(
 				/* translators: 1: site name, 2: date YYYY-MM-DD */
-				__( 'VSA WP Backup completed successfully — %1$s (%2$s)', 'vsa-wp-migration' ),
+				__( 'VSA Website Backup completed successfully — %1$s (%2$s)', 'vsa-website-migration-tool' ),
 				$site_name,
 				$date_ymd
 			);
-			$heading = __( 'Website Backup Completed', 'vsa-wp-migration' );
+			$heading = __( 'Website Backup Completed', 'vsa-website-migration-tool' );
 			$intro   = $is_server
-				? __( 'Your complete WordPress website database and files have been packaged into a single .vsabackup file and saved on your server.', 'vsa-wp-migration' )
-				: __( 'Your complete WordPress website database and files have been packaged into a single .vsabackup file ready for download.', 'vsa-wp-migration' );
+				? __( 'Your complete WordPress website database and files have been packaged into a single .vsabackup file and saved on your server.', 'vsa-website-migration-tool' )
+				: __( 'Your complete WordPress website database and files have been packaged into a single .vsabackup file ready for download.', 'vsa-website-migration-tool' );
 
-			$rows[] = array( 'label' => __( 'Operation Type', 'vsa-wp-migration' ), 'value' => $dest_text );
+			$rows[] = array( 'label' => __( 'Operation Type', 'vsa-website-migration-tool' ), 'value' => $dest_text );
 			if ( '' !== $archive_name ) {
 				$rows[] = array(
-					'label' => __( 'Backup File (.vsabackup)', 'vsa-wp-migration' ),
+					'label' => __( 'Backup File (.vsabackup)', 'vsa-website-migration-tool' ),
 					'value' => '' !== $file_size ? $archive_name . ' (' . $file_size . ')' : $archive_name,
 				);
 			}
 			$rows[] = array(
-				'label' => __( 'Backed Up Content', 'vsa-wp-migration' ),
+				'label' => __( 'Backed Up Content', 'vsa-website-migration-tool' ),
 				'value' => sprintf(
 					/* translators: 1: DB tables count, 2: archived files count */
-					__( '%1$d database tables, %2$d wp-content files', 'vsa-wp-migration' ),
+					__( '%1$d database tables, %2$d wp-content files', 'vsa-website-migration-tool' ),
 					$tables_count,
 					$files_done
 				),
 			);
 			if ( $is_server && ! empty( $result['file_path'] ) ) {
-				$rows[] = array( 'label' => __( 'Server Storage Path', 'vsa-wp-migration' ), 'value' => (string) $result['file_path'] );
+				$rows[] = array( 'label' => __( 'Server Storage Path', 'vsa-website-migration-tool' ), 'value' => (string) $result['file_path'] );
 			}
 			$cta_buttons[] = array(
-				'label'   => __( 'Open VSA WP Migration', 'vsa-wp-migration' ),
-				'url'     => admin_url( 'admin.php?page=vsa-wp-migration' ),
+				'label'   => __( 'Open VSA Website Migration Tool', 'vsa-website-migration-tool' ),
+				'url'     => admin_url( 'admin.php?page=vsa-website-migration-tool' ),
 				'primary' => true,
 			);
 		}
@@ -260,7 +260,7 @@ class Notifier {
 			array(
 				'subject'     => $subject,
 				'heading'     => $heading,
-				'badge'       => __( 'COMPLETED', 'vsa-wp-migration' ),
+				'badge'       => __( 'COMPLETED', 'vsa-website-migration-tool' ),
 				'intro'       => $intro,
 				'rows'        => $rows,
 				'cta_buttons' => $cta_buttons,
@@ -312,7 +312,7 @@ class Notifier {
 
 		$subject = sprintf(
 			/* translators: 1: site name, 2: date YYYY-MM-DD */
-			__( 'VSA WP Backup successfully completed on your GDrive (Test Email) — %1$s (%2$s)', 'vsa-wp-migration' ),
+			__( 'VSA Website Backup successfully completed on your GDrive (Test Email) — %1$s (%2$s)', 'vsa-website-migration-tool' ),
 			$site_name,
 			$date_ymd
 		);
@@ -320,25 +320,25 @@ class Notifier {
 		$html = $this->render_html_email(
 			array(
 				'subject'     => $subject,
-				'heading'     => __( 'Test Notification Email', 'vsa-wp-migration' ),
-				'badge'       => __( 'MAIL TEST OK', 'vsa-wp-migration' ),
-				'intro'       => __( 'This is a sample notification preview from VSA WP Migration. Whenever an automatic Google Drive backup, simple file backup, or website restoration finishes, you will receive a summary like this.', 'vsa-wp-migration' ),
+				'heading'     => __( 'Test Notification Email', 'vsa-website-migration-tool' ),
+				'badge'       => __( 'MAIL TEST OK', 'vsa-website-migration-tool' ),
+				'intro'       => __( 'This is a sample notification preview from VSA Website Migration Tool. Whenever an automatic Google Drive backup, simple file backup, or website restoration finishes, you will receive a summary like this.', 'vsa-website-migration-tool' ),
 				'rows'        => array(
-					array( 'label' => __( 'Website', 'vsa-wp-migration' ), 'value' => $site_name . ' (' . $site_url . ')' ),
-					array( 'label' => __( 'Date (YYYY-MM-DD)', 'vsa-wp-migration' ), 'value' => $date_ymd ),
-					array( 'label' => __( 'Time', 'vsa-wp-migration' ), 'value' => $time_str ),
-					array( 'label' => __( 'Operation Type', 'vsa-wp-migration' ), 'value' => __( 'Automatic Google Drive Backup / Simple Backup / Restoration', 'vsa-wp-migration' ) ),
-					array( 'label' => __( 'Sample Archive', 'vsa-wp-migration' ), 'value' => 'mysite-' . str_replace( '-', '', $date_ymd ) . '.vsabackup' ),
-					array( 'label' => __( 'Google Drive Folder Link', 'vsa-wp-migration' ), 'url' => 'https://drive.google.com/drive/my-drive', 'value' => 'https://drive.google.com/drive/my-drive' ),
+					array( 'label' => __( 'Website', 'vsa-website-migration-tool' ), 'value' => $site_name . ' (' . $site_url . ')' ),
+					array( 'label' => __( 'Date (YYYY-MM-DD)', 'vsa-website-migration-tool' ), 'value' => $date_ymd ),
+					array( 'label' => __( 'Time', 'vsa-website-migration-tool' ), 'value' => $time_str ),
+					array( 'label' => __( 'Operation Type', 'vsa-website-migration-tool' ), 'value' => __( 'Automatic Google Drive Backup / Simple Backup / Restoration', 'vsa-website-migration-tool' ) ),
+					array( 'label' => __( 'Sample Archive', 'vsa-website-migration-tool' ), 'value' => 'mysite-' . str_replace( '-', '', $date_ymd ) . '.vsabackup' ),
+					array( 'label' => __( 'Google Drive Folder Link', 'vsa-website-migration-tool' ), 'url' => 'https://drive.google.com/drive/my-drive', 'value' => 'https://drive.google.com/drive/my-drive' ),
 				),
 				'cta_buttons' => array(
 					array(
-						'label'   => __( 'Open VSA WP Migration', 'vsa-wp-migration' ),
-						'url'     => admin_url( 'admin.php?page=vsa-wp-migration' ),
+						'label'   => __( 'Open VSA Website Migration Tool', 'vsa-website-migration-tool' ),
+						'url'     => admin_url( 'admin.php?page=vsa-website-migration-tool' ),
 						'primary' => true,
 					),
 				),
-				'extra_note'  => __( 'Your server WordPress wp_mail() delivery is working properly.', 'vsa-wp-migration' ),
+				'extra_note'  => __( 'Your server WordPress wp_mail() delivery is working properly.', 'vsa-website-migration-tool' ),
 			)
 		);
 
@@ -448,10 +448,10 @@ class Notifier {
 	 */
 	private function get_frequency_label( $freq ) {
 		$map = array(
-			'hourly'     => __( 'Hourly', 'vsa-wp-migration' ),
-			'twicedaily' => __( 'Twice Daily', 'vsa-wp-migration' ),
-			'daily'      => __( 'Daily', 'vsa-wp-migration' ),
-			'weekly'     => __( 'Weekly', 'vsa-wp-migration' ),
+			'hourly'     => __( 'Hourly', 'vsa-website-migration-tool' ),
+			'twicedaily' => __( 'Twice Daily', 'vsa-website-migration-tool' ),
+			'daily'      => __( 'Daily', 'vsa-website-migration-tool' ),
+			'weekly'     => __( 'Weekly', 'vsa-website-migration-tool' ),
 		);
 		return isset( $map[ $freq ] ) ? $map[ $freq ] : ucfirst( $freq );
 	}
@@ -491,7 +491,7 @@ class Notifier {
 							<tr>
 								<td style="vertical-align:middle;">
 									<div style="font-size:12px;letter-spacing:0.6px;text-transform:uppercase;color:#cfe4ff;font-weight:600;margin-bottom:4px;">
-										<?php echo esc_html__( 'VSA WP Migration', 'vsa-wp-migration' ); ?>
+										<?php echo esc_html__( 'VSA Website Migration Tool', 'vsa-website-migration-tool' ); ?>
 									</div>
 									<div style="font-size:20px;font-weight:700;line-height:1.3;color:#ffffff;">
 										<?php echo esc_html( $heading ); ?>
@@ -564,18 +564,18 @@ class Notifier {
 				<tr>
 					<td style="background-color:#f6f7f7;border-top:1px solid #dcdcde;padding:18px 26px;">
 						<p style="margin:0 0 4px 0;font-size:13px;font-weight:700;color:#1d2327;">
-							<?php echo esc_html__( 'Vidyasagar Academy — VSA WP Migration', 'vsa-wp-migration' ); ?>
+							<?php echo esc_html__( 'Vidyasagar Academy — VSA Website Migration Tool', 'vsa-website-migration-tool' ); ?>
 							<span style="font-weight:400;color:#646970;">(v<?php echo esc_html( VSA_WPM_VERSION ); ?>)</span>
 						</p>
 						<p style="margin:0 0 6px 0;font-size:12px;line-height:1.5;color:#50575e;">
-							<?php echo esc_html__( 'Free, universal single-file (.vsabackup) WordPress backup & migration plugin developed by Prof. Dattaraj S. Vidyasagar & Prof. Yash Vidyasagar for Vidyasagar Academy.', 'vsa-wp-migration' ); ?>
+							<?php echo esc_html__( 'Free, universal single-file (.vsabackup) WordPress backup & migration plugin developed by Prof. Dattaraj S. Vidyasagar & Prof. Yash Vidyasagar for Vidyasagar Academy.', 'vsa-website-migration-tool' ); ?>
 						</p>
 						<p style="margin:0;font-size:12px;line-height:1.5;color:#50575e;">
-							<a href="https://vsa.edu.in/" target="_blank" rel="noopener noreferrer" style="color:#135e96;text-decoration:none;"><?php echo esc_html__( 'Website: vsa.edu.in', 'vsa-wp-migration' ); ?></a>
+							<a href="https://vsa.edu.in/" target="_blank" rel="noopener noreferrer" style="color:#135e96;text-decoration:none;"><?php echo esc_html__( 'Website: vsa.edu.in', 'vsa-website-migration-tool' ); ?></a>
 							&nbsp;&middot;&nbsp;
 							<a href="mailto:softinquiry@vsa.edu.in" style="color:#135e96;text-decoration:none;">softinquiry@vsa.edu.in</a>
 							&nbsp;&middot;&nbsp;
-							<a href="https://github.com/dsvakola/VSA-WP-Migration-Plugin" target="_blank" rel="noopener noreferrer" style="color:#135e96;text-decoration:none;"><?php echo esc_html__( 'GitHub Docs', 'vsa-wp-migration' ); ?></a>
+							<a href="https://github.com/dsvakola/VSA-WP-Migration-Plugin" target="_blank" rel="noopener noreferrer" style="color:#135e96;text-decoration:none;"><?php echo esc_html__( 'GitHub Docs', 'vsa-website-migration-tool' ); ?></a>
 						</p>
 					</td>
 				</tr>

@@ -76,19 +76,19 @@ class VSA_Reader {
 	 */
 	public function open() {
 		if ( ! is_readable( $this->archive_path ) || ! is_file( $this->archive_path ) ) {
-			return new \WP_Error( 'archive_unreadable', __( 'Backup archive file not found or unreadable.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_unreadable', __( 'Backup archive file not found or unreadable.', 'vsa-website-migration-tool' ) );
 		}
 
 		$file_size = (int) filesize( $this->archive_path );
 		if ( $file_size < self::FILE_HEADER_SIZE ) {
-			return new \WP_Error( 'archive_too_small', __( 'File is too small to be a valid .vsabackup archive.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_too_small', __( 'File is too small to be a valid .vsabackup archive.', 'vsa-website-migration-tool' ) );
 		}
 
 		if ( ! $this->fp ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 			$fp = @fopen( $this->archive_path, 'rb' );
 			if ( ! $fp ) {
-				return new \WP_Error( 'archive_open_failed', __( 'Failed to open .vsabackup archive.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'archive_open_failed', __( 'Failed to open .vsabackup archive.', 'vsa-website-migration-tool' ) );
 			}
 			$this->fp = $fp;
 		} else {
@@ -97,12 +97,12 @@ class VSA_Reader {
 
 		$header = $this->read_exact( self::FILE_HEADER_SIZE );
 		if ( false === $header ) {
-			return new \WP_Error( 'archive_header_read_failed', __( 'Could not read .vsabackup file header.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_header_read_failed', __( 'Could not read .vsabackup file header.', 'vsa-website-migration-tool' ) );
 		}
 
 		$magic = substr( $header, 0, 8 );
 		if ( VSA_WPM_ARCHIVE_MAGIC !== $magic ) {
-			return new \WP_Error( 'invalid_magic', __( 'Invalid backup file format. Expected a .vsabackup (VSABAK01) archive.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'invalid_magic', __( 'Invalid backup file format. Expected a .vsabackup (VSABAK01) archive.', 'vsa-website-migration-tool' ) );
 		}
 
 		$meta = unpack( 'N2', substr( $header, 8, 8 ) );
@@ -139,12 +139,12 @@ class VSA_Reader {
 		// Verify archive ends with a valid 36-byte 'E' EOF marker.
 		$eof_offset = $info['file_size'] - self::ENTRY_HEADER_SIZE;
 		if ( $eof_offset < self::FILE_HEADER_SIZE ) {
-			return new \WP_Error( 'archive_truncated', __( 'Backup archive appears incomplete or truncated.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_truncated', __( 'Backup archive appears incomplete or truncated.', 'vsa-website-migration-tool' ) );
 		}
 		fseek( $this->fp, $eof_offset );
 		$eof_raw = $this->read_exact( self::ENTRY_HEADER_SIZE );
 		if ( false === $eof_raw || 'E' !== $eof_raw[0] ) {
-			return new \WP_Error( 'archive_missing_eof', __( 'Backup archive is incomplete (missing end-of-archive marker).', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_missing_eof', __( 'Backup archive is incomplete (missing end-of-archive marker).', 'vsa-website-migration-tool' ) );
 		}
 
 		$eof_header = $this->parse_entry_header( $eof_raw );
@@ -157,7 +157,7 @@ class VSA_Reader {
 		}
 
 		if ( 'M' !== $entry['type'] ) {
-			return new \WP_Error( 'manifest_missing', __( 'Backup archive does not start with a manifest entry.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'manifest_missing', __( 'Backup archive does not start with a manifest entry.', 'vsa-website-migration-tool' ) );
 		}
 
 		$payload = $this->read_entry_payload_string( $entry );
@@ -167,7 +167,7 @@ class VSA_Reader {
 
 		$manifest = json_decode( $payload, true );
 		if ( ! is_array( $manifest ) ) {
-			return new \WP_Error( 'manifest_corrupt', __( 'Backup manifest JSON is corrupted.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'manifest_corrupt', __( 'Backup manifest JSON is corrupted.', 'vsa-website-migration-tool' ) );
 		}
 
 		$manifest['_archive_entries'] = $eof_header['uncompressed_size'];
@@ -201,7 +201,7 @@ class VSA_Reader {
 		$header_offset = ftell( $this->fp );
 		$raw           = $this->read_exact( self::ENTRY_HEADER_SIZE );
 		if ( false === $raw ) {
-			return new \WP_Error( 'unexpected_eof', __( 'Unexpected end of .vsabackup archive.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'unexpected_eof', __( 'Unexpected end of .vsabackup archive.', 'vsa-website-migration-tool' ) );
 		}
 
 		$meta = $this->parse_entry_header( $raw );
@@ -209,7 +209,7 @@ class VSA_Reader {
 		if ( $meta['path_len'] > 0 ) {
 			$path = $this->read_exact( $meta['path_len'] );
 			if ( false === $path ) {
-				return new \WP_Error( 'path_read_failed', __( 'Failed to read archived entry path.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'path_read_failed', __( 'Failed to read archived entry path.', 'vsa-website-migration-tool' ) );
 			}
 		}
 
@@ -240,7 +240,7 @@ class VSA_Reader {
 	 */
 	public function extract_entry_to_file( array $entry, $target_path ) {
 		if ( ! $this->fp ) {
-			return new \WP_Error( 'archive_not_open', __( 'Archive handle is not open.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_not_open', __( 'Archive handle is not open.', 'vsa-website-migration-tool' ) );
 		}
 
 		$parent = dirname( $target_path );
@@ -330,7 +330,7 @@ class VSA_Reader {
 
 		if ( 1 === (int) $entry['flags'] ) {
 			if ( ! Compat::supports_zlib() ) {
-				return new \WP_Error( 'zlib_missing', __( 'This backup uses zlib compression, but PHP zlib/gzinflate is unavailable on this server.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'zlib_missing', __( 'This backup uses zlib compression, but PHP zlib/gzinflate is unavailable on this server.', 'vsa-website-migration-tool' ) );
 			}
 			$uncompressed = @gzinflate( $raw ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			if ( false === $uncompressed ) {

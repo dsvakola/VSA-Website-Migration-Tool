@@ -191,7 +191,7 @@ class File_Scanner {
 					$active_slugs[] = $parts[0];
 				}
 			}
-			// Never exclude VSA WP Migration itself.
+			// Never exclude VSA Website Migration Tool itself.
 			$active_slugs[] = dirname( VSA_WPM_BASENAME );
 
 			$plugins_dir = untrailingslashit( Compat::normalize_path( WP_PLUGIN_DIR ) );

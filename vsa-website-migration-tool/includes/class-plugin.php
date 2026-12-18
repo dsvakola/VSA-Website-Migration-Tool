@@ -115,8 +115,8 @@ class Plugin {
 		status_header( 503 );
 		header( 'Retry-After: 120' );
 		wp_die(
-			esc_html__( 'Site restoration in progress. Please check back in a couple of minutes.', 'vsa-wp-migration' ),
-			esc_html__( 'Maintenance Mode', 'vsa-wp-migration' ),
+			esc_html__( 'Site restoration in progress. Please check back in a couple of minutes.', 'vsa-website-migration-tool' ),
+			esc_html__( 'Maintenance Mode', 'vsa-website-migration-tool' ),
 			array( 'response' => 503 )
 		);
 	}
@@ -133,9 +133,9 @@ class Plugin {
 			return $links;
 		}
 
-		$links[] = '<a href="https://github.com/dsvakola/VSA-WP-Migration-Plugin#readme" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Documentation (GitHub)', 'vsa-wp-migration' ) . '</a>';
-		$links[] = '<a href="https://vsa.edu.in/" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Vidyasagar Academy', 'vsa-wp-migration' ) . '</a>';
-		$links[] = '<a href="mailto:softinquiry@vsa.edu.in">' . esc_html__( 'Support', 'vsa-wp-migration' ) . '</a>';
+		$links[] = '<a href="https://github.com/dsvakola/VSA-WP-Migration-Plugin#readme" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Documentation (GitHub)', 'vsa-website-migration-tool' ) . '</a>';
+		$links[] = '<a href="https://vsa.edu.in/" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Vidyasagar Academy', 'vsa-website-migration-tool' ) . '</a>';
+		$links[] = '<a href="mailto:softinquiry@vsa.edu.in">' . esc_html__( 'Support', 'vsa-website-migration-tool' ) . '</a>';
 
 		return $links;
 	}

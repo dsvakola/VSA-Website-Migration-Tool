@@ -170,7 +170,7 @@ class GDrive_Client {
 	 */
 	public function upload_file_slice( $local_path, $filename, $folder_path, array &$cursor, $budget_sec = 8 ) {
 		if ( ! is_readable( $local_path ) ) {
-			return new \WP_Error( 'local_archive_missing', __( 'Local .vsabackup file missing for Google Drive upload.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'local_archive_missing', __( 'Local .vsabackup file missing for Google Drive upload.', 'vsa-website-migration-tool' ) );
 		}
 
 		$start      = microtime( true );
@@ -203,7 +203,7 @@ class GDrive_Client {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$fp = @fopen( $local_path, 'rb' );
 		if ( ! $fp ) {
-			return new \WP_Error( 'upload_open_failed', __( 'Could not open local backup for Drive upload.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'upload_open_failed', __( 'Could not open local backup for Drive upload.', 'vsa-website-migration-tool' ) );
 		}
 
 		$done = false;
@@ -223,7 +223,7 @@ class GDrive_Client {
 			if ( false === $chunk_data ) {
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 				fclose( $fp );
-				return new \WP_Error( 'upload_read_failed', __( 'Failed reading backup file chunk.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'upload_read_failed', __( 'Failed reading backup file chunk.', 'vsa-website-migration-tool' ) );
 			}
 
 			$response = wp_remote_request(
@@ -302,7 +302,7 @@ class GDrive_Client {
 			}
 			$total_size = isset( $meta['size'] ) ? (int) $meta['size'] : 0;
 			if ( $total_size <= 0 ) {
-				return new \WP_Error( 'gdrive_empty_file', __( 'Selected Google Drive file has zero size or cannot be downloaded.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'gdrive_empty_file', __( 'Selected Google Drive file has zero size or cannot be downloaded.', 'vsa-website-migration-tool' ) );
 			}
 			// Initialize clean destination file.
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
@@ -325,7 +325,7 @@ class GDrive_Client {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$fp = @fopen( $local_path, 'ab' );
 		if ( ! $fp ) {
-			return new \WP_Error( 'dl_open_failed', __( 'Could not open local staging file for Google Drive download.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'dl_open_failed', __( 'Could not open local staging file for Google Drive download.', 'vsa-website-migration-tool' ) );
 		}
 
 		while ( (int) $cursor['offset'] < $total_size ) {

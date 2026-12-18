@@ -59,7 +59,7 @@ class Restore_Runner {
 	public function receive_upload_chunk( array $params ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
 		if ( empty( $_FILES['chunk'] ) || ! isset( $_FILES['chunk']['tmp_name'] ) ) {
-			return new \WP_Error( 'missing_chunk', __( 'No upload chunk file received.', 'vsa-wp-migration' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'missing_chunk', __( 'No upload chunk file received.', 'vsa-website-migration-tool' ), array( 'status' => 400 ) );
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -89,7 +89,7 @@ class Restore_Runner {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$tmp_name = $_FILES['chunk']['tmp_name'];
 		if ( ! is_uploaded_file( $tmp_name ) ) {
-			return new \WP_Error( 'invalid_upload', __( 'Invalid uploaded chunk file.', 'vsa-wp-migration' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'invalid_upload', __( 'Invalid uploaded chunk file.', 'vsa-website-migration-tool' ), array( 'status' => 400 ) );
 		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$in = @fopen( $tmp_name, 'rb' );
@@ -105,7 +105,7 @@ class Restore_Runner {
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 				fclose( $out );
 			}
-			return new \WP_Error( 'chunk_io_failed', __( 'Failed to write uploaded backup chunk.', 'vsa-wp-migration' ), array( 'status' => 500 ) );
+			return new \WP_Error( 'chunk_io_failed', __( 'Failed to write uploaded backup chunk.', 'vsa-website-migration-tool' ), array( 'status' => 500 ) );
 		}
 
 		stream_copy_to_stream( $in, $out );
@@ -121,7 +121,7 @@ class Restore_Runner {
 			}
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
 			if ( ! @rename( $part_file, $final ) ) {
-				return new \WP_Error( 'upload_finalize_failed', __( 'Could not finalize uploaded .vsabackup file.', 'vsa-wp-migration' ), array( 'status' => 500 ) );
+				return new \WP_Error( 'upload_finalize_failed', __( 'Could not finalize uploaded .vsabackup file.', 'vsa-website-migration-tool' ), array( 'status' => 500 ) );
 			}
 			$ready = true;
 		}
@@ -143,7 +143,7 @@ class Restore_Runner {
 	public function start( array $params ) {
 		$source = isset( $params['source'] ) ? sanitize_key( (string) $params['source'] ) : 'upload';
 		if ( ! in_array( $source, array( 'upload', 'server', 'gdrive' ), true ) ) {
-			return new \WP_Error( 'invalid_source', __( 'Invalid restore source.', 'vsa-wp-migration' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'invalid_source', __( 'Invalid restore source.', 'vsa-website-migration-tool' ), array( 'status' => 400 ) );
 		}
 
 		$archive_path     = '';
@@ -155,7 +155,7 @@ class Restore_Runner {
 			$upload_id    = isset( $params['upload_id'] ) ? preg_replace( '/[^a-zA-Z0-9\-]/', '', (string) $params['upload_id'] ) : '';
 			$archive_path = $this->path_security->get_work_dir() . '/uploads/' . $upload_id . '.vsabackup';
 			if ( ! is_readable( $archive_path ) ) {
-				return new \WP_Error( 'upload_not_found', __( 'Uploaded .vsabackup file not found.', 'vsa-wp-migration' ), array( 'status' => 404 ) );
+				return new \WP_Error( 'upload_not_found', __( 'Uploaded .vsabackup file not found.', 'vsa-website-migration-tool' ), array( 'status' => 404 ) );
 			}
 			$delete_on_finish = true;
 		} elseif ( 'server' === $source ) {
@@ -163,11 +163,11 @@ class Restore_Runner {
 			$dir          = $this->path_security->get_active_backup_dir();
 			$archive_path = $this->path_security->safe_join( $dir, $file );
 			if ( is_wp_error( $archive_path ) || ! is_readable( $archive_path ) ) {
-				return new \WP_Error( 'backup_not_found', __( 'Selected server backup file not found.', 'vsa-wp-migration' ), array( 'status' => 404 ) );
+				return new \WP_Error( 'backup_not_found', __( 'Selected server backup file not found.', 'vsa-website-migration-tool' ), array( 'status' => 404 ) );
 			}
 		} elseif ( 'gdrive' === $source ) {
 			if ( '' === $gdrive_file_id && '' === $gdrive_path ) {
-				return new \WP_Error( 'gdrive_target_missing', __( 'Please enter a Google Drive backup file path or select a backup file.', 'vsa-wp-migration' ), array( 'status' => 400 ) );
+				return new \WP_Error( 'gdrive_target_missing', __( 'Please enter a Google Drive backup file path or select a backup file.', 'vsa-website-migration-tool' ), array( 'status' => 400 ) );
 			}
 		}
 
@@ -195,10 +195,10 @@ class Restore_Runner {
 			$job['params']['archive_path']     = $temp_dir . '/downloaded.vsabackup';
 			$job['params']['delete_on_finish'] = true;
 			$job['phase']                      = 'download_gdrive';
-			$job['message']                    = __( 'Downloading .vsabackup from Google Drive...', 'vsa-wp-migration' );
+			$job['message']                    = __( 'Downloading .vsabackup from Google Drive...', 'vsa-website-migration-tool' );
 		} else {
 			$job['phase']   = 'verify';
-			$job['message'] = __( 'Verifying .vsabackup archive integrity...', 'vsa-wp-migration' );
+			$job['message'] = __( 'Verifying .vsabackup archive integrity...', 'vsa-website-migration-tool' );
 		}
 
 		$this->job_manager->save_job( $job['id'], $job );
@@ -308,7 +308,7 @@ class Restore_Runner {
 	 */
 	private function phase_download_gdrive( array &$job, $budget ) {
 		if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_Client' ) ) {
-			return new \WP_Error( 'gdrive_missing', __( 'Google Drive client module is unavailable.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'gdrive_missing', __( 'Google Drive client module is unavailable.', 'vsa-website-migration-tool' ) );
 		}
 
 		$client = new \VSA\WPM\GDrive\GDrive_Client();
@@ -341,7 +341,7 @@ class Restore_Runner {
 		$job['progress'] = min( 20, (int) round( $ratio * 20 ) );
 		$job['message']  = sprintf(
 			/* translators: 1: downloaded bytes, 2: total bytes */
-			__( 'Downloading from Google Drive (%1$s / %2$s)...', 'vsa-wp-migration' ),
+			__( 'Downloading from Google Drive (%1$s / %2$s)...', 'vsa-website-migration-tool' ),
 			size_format( $res['downloaded_bytes'] ),
 			size_format( $res['total_bytes'] )
 		);
@@ -349,7 +349,7 @@ class Restore_Runner {
 		if ( $res['done'] ) {
 			$this->job_manager->add_log( $job, 'Downloaded .vsabackup from Google Drive.' );
 			$job['phase']   = 'verify';
-			$job['message'] = __( 'Verifying .vsabackup archive integrity...', 'vsa-wp-migration' );
+			$job['message'] = __( 'Verifying .vsabackup archive integrity...', 'vsa-website-migration-tool' );
 		}
 
 		return true;
@@ -372,7 +372,7 @@ class Restore_Runner {
 
 		$work_dir = $this->path_security->get_work_dir();
 		if ( ! Compat::has_disk_space( $work_dir, (int) $manifest['_archive_size'] ) ) {
-			return new \WP_Error( 'insufficient_disk_space', __( 'Not enough free server disk space to extract this backup.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'insufficient_disk_space', __( 'Not enough free server disk space to extract this backup.', 'vsa-website-migration-tool' ) );
 		}
 
 		// Enable 15-minute maintenance lock during restore.
@@ -407,7 +407,7 @@ class Restore_Runner {
 
 		$job['phase']    = 'extract_files';
 		$job['progress'] = 25;
-		$job['message']  = __( 'Extracting backup archive...', 'vsa-wp-migration' );
+		$job['message']  = __( 'Extracting backup archive...', 'vsa-website-migration-tool' );
 
 		return true;
 	}
@@ -437,7 +437,7 @@ class Restore_Runner {
 		$list_fp = @fopen( $temp_dir . '/apply.idx', 'ab' );
 		if ( ! $list_fp ) {
 			$reader->close();
-			return new \WP_Error( 'apply_idx_failed', __( 'Could not open extraction index file.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'apply_idx_failed', __( 'Could not open extraction index file.', 'vsa-website-migration-tool' ) );
 		}
 
 		$done = false;
@@ -503,7 +503,7 @@ class Restore_Runner {
 		$job['progress'] = min( 50, 25 + (int) round( $ratio * 25 ) );
 		$job['message']  = sprintf(
 			/* translators: 1: extracted entries, 2: total entries */
-			__( 'Extracting archive (%1$d / %2$d entries)...', 'vsa-wp-migration' ),
+			__( 'Extracting archive (%1$d / %2$d entries)...', 'vsa-website-migration-tool' ),
 			$cursor['entries_done'],
 			$cursor['entries_total']
 		);
@@ -511,7 +511,7 @@ class Restore_Runner {
 		if ( $done ) {
 			$job['cursor']['apply'] = array( 'offset' => 0 );
 			$job['phase']           = 'apply_files';
-			$job['message']         = __( 'Applying extracted files to wp-content...', 'vsa-wp-migration' );
+			$job['message']         = __( 'Applying extracted files to wp-content...', 'vsa-website-migration-tool' );
 			$this->job_manager->add_log( $job, 'Archive extracted and CRC32 verified.' );
 		}
 
@@ -543,14 +543,14 @@ class Restore_Runner {
 
 		if ( ! file_exists( $idx_file ) ) {
 			$job['phase']   = 'db_import';
-			$job['message'] = __( 'Importing database into shadow tables...', 'vsa-wp-migration' );
+			$job['message'] = __( 'Importing database into shadow tables...', 'vsa-website-migration-tool' );
 			return true;
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$fp = @fopen( $idx_file, 'rb' );
 		if ( ! $fp ) {
-			return new \WP_Error( 'apply_idx_open_failed', __( 'Could not read extracted files list.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'apply_idx_open_failed', __( 'Could not read extracted files list.', 'vsa-website-migration-tool' ) );
 		}
 
 		$cursor = &$job['cursor']['apply'];
@@ -604,7 +604,7 @@ class Restore_Runner {
 		if ( $eof ) {
 			$job['cursor']['db_import'] = array();
 			$job['phase']               = 'db_import';
-			$job['message']             = __( 'Importing database into shadow tables...', 'vsa-wp-migration' );
+			$job['message']             = __( 'Importing database into shadow tables...', 'vsa-website-migration-tool' );
 			$this->job_manager->add_log( $job, 'Applied wp-content files.' );
 		}
 
@@ -635,7 +635,7 @@ class Restore_Runner {
 		$job['progress'] = min( 82, 65 + (int) round( $ratio * 17 ) );
 		$job['message']  = sprintf(
 			/* translators: 1: imported bytes, 2: total SQL bytes */
-			__( 'Importing database (%1$s / %2$s)...', 'vsa-wp-migration' ),
+			__( 'Importing database (%1$s / %2$s)...', 'vsa-website-migration-tool' ),
 			size_format( $res['bytes_done'] ),
 			size_format( $res['bytes_total'] )
 		);
@@ -644,7 +644,7 @@ class Restore_Runner {
 			wp_delete_file( $sql_file );
 			$job['cursor']['sr'] = array();
 			$job['phase']        = 'search_replace';
-			$job['message']      = __( 'Updating URLs and paths (serialized-safe search & replace)...', 'vsa-wp-migration' );
+			$job['message']      = __( 'Updating URLs and paths (serialized-safe search & replace)...', 'vsa-website-migration-tool' );
 			$this->job_manager->add_log( $job, 'Database imported into shadow tables.' );
 		}
 
@@ -677,14 +677,14 @@ class Restore_Runner {
 		$job['progress'] = min( 95, 82 + (int) round( ( $res['tables_done'] / $total ) * 13 ) );
 		$job['message']  = sprintf(
 			/* translators: 1: processed tables, 2: total tables */
-			__( 'Updating site URLs (%1$d / %2$d tables)...', 'vsa-wp-migration' ),
+			__( 'Updating site URLs (%1$d / %2$d tables)...', 'vsa-website-migration-tool' ),
 			$res['tables_done'],
 			$res['tables_total']
 		);
 
 		if ( $res['done'] ) {
 			$job['phase']   = 'atomic_swap';
-			$job['message'] = __( 'Finalizing atomic database swap...', 'vsa-wp-migration' );
+			$job['message'] = __( 'Finalizing atomic database swap...', 'vsa-website-migration-tool' );
 			$this->job_manager->add_log( $job, 'Search & replace completed.' );
 		}
 
@@ -716,7 +716,7 @@ class Restore_Runner {
 		$job['status']                 = 'completed';
 		$job['phase']                  = 'completed';
 		$job['progress']               = 100;
-		$job['message']                = __( 'Website restored successfully! Please log in again if your session changed.', 'vsa-wp-migration' );
+		$job['message']                = __( 'Website restored successfully! Please log in again if your session changed.', 'vsa-website-migration-tool' );
 		$this->job_manager->add_log( $job, 'Atomic database swap and cleanup completed.' );
 
 		$override_recipient = isset( $job['params']['notify_email'] ) ? (string) $job['params']['notify_email'] : '';

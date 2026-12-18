@@ -1,6 +1,6 @@
 <?php
 /**
- * Uninstall routine for VSA WP Migration.
+ * Uninstall routine for VSA Website Migration Tool.
  *
  * Removes plugin options, scheduled cron hooks, and temporary working files
  * while preserving user-created .vsabackup archives in the backup folder.
@@ -21,10 +21,10 @@ delete_option( 'vsa_wpm_cron_last_run' );
 wp_clear_scheduled_hook( 'vsa_wpm_scheduled_gdrive_backup' );
 wp_clear_scheduled_hook( 'vsa_wpm_continue_scheduled_backup' );
 
-// Remove temporary working directory (.vsa-work) inside uploads/vsa-wp-migration-backups.
+// Remove temporary working directory (.vsa-work) inside uploads/vsa-website-migration-tool-backups.
 $upload_dir = wp_upload_dir( null, false );
 if ( ! empty( $upload_dir['basedir'] ) ) {
-	$work_dir = trailingslashit( $upload_dir['basedir'] ) . 'vsa-wp-migration-backups/.vsa-work';
+	$work_dir = trailingslashit( $upload_dir['basedir'] ) . 'vsa-website-migration-tool-backups/.vsa-work';
 	if ( is_dir( $work_dir ) ) {
 		$it = new RecursiveIteratorIterator(
 			new RecursiveDirectoryIterator( $work_dir, RecursiveDirectoryIterator::SKIP_DOTS ),

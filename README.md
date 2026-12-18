@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="vsa-wp-migration/admin/assets/img/logo.png" alt="Vidyasagar Academy - VSA WP Migration" width="110">
+  <img src="vsa-website-migration-tool/admin/assets/img/logo.png" alt="Vidyasagar Academy - VSA Website Migration Tool" width="110">
 </p>
 
-# VSA WP Migration
+# VSA Website Migration Tool
 
 **Standalone, free, universal WordPress backup & migration plugin** with single-file `.vsabackup` export/restore, configurable server storage path, and Google Drive API v3 auto-backup integration.
 
@@ -20,7 +20,7 @@
 * Packages your **entire WordPress database** and **`wp-content`** (themes, plugins, uploads, languages, mu-plugins) into a **single `.vsabackup` archive**.
 * **Two Backup Destinations:**
   1. **Direct Browser Download:** Streamed `Range`-capable download (`admin-post.php`) with low memory footprint.
-  2. **Store on Server (Custom Path Selection):** Save to the default protected folder (`wp-content/uploads/vsa-wp-migration-backups/`) or any validated custom server directory—automatically secured with `.htaccess`, `web.config`, and `index.php`.
+  2. **Store on Server (Custom Path Selection):** Save to the default protected folder (`wp-content/uploads/vsa-website-migration-tool-backups/`) or any validated custom server directory—automatically secured with `.htaccess`, `web.config`, and `index.php`.
 * **Flexible Exclusions:** Optional `zlib` compression, cache directory exclusions, inactive themes/plugins exclusions, custom path exclusions, and per-table database exclusions.
 
 ### 2. Google Drive Backup & Auto-Backup
@@ -34,7 +34,7 @@
 * **Restore from Server Storage or Google Drive Path:** Browse your Google Drive backup folder or enter a Drive file path directly to download and restore in 5 MB resumable chunks.
 * **Atomic Shadow-Prefix Restore Engine:**
   * Verifies `.vsabackup` magic header (`VSABAK01`), EOF marker, CRC32 entry checksums, and available disk space before touching the live site.
-  * Extracts and applies `wp-content` files safely without overwriting the active `vsa-wp-migration` plugin or local backup storage.
+  * Extracts and applies `wp-content` files safely without overwriting the active `vsa-website-migration-tool` plugin or local backup storage.
   * Imports SQL into temporary shadow tables (`vsatmp_<id>_*`), automatically splitting large multi-row `INSERT`s to respect strict `max_allowed_packet` limits (even `1 MB`).
   * Normalizes MySQL 8+ collations (`utf8mb4_0900_*`) when migrating onto MariaDB or older MySQL servers.
   * Runs **serialized-safe & JSON-safe Search & Replace** (preserving PHP serialized byte lengths without `unserialize()` object injection).
@@ -66,7 +66,7 @@
 ## Installation
 
 ### From ZIP
-1. Download `vsa-wp-migration.zip` (or zip the `vsa-wp-migration/` folder).
+1. Download `vsa-website-migration-tool.zip` (or zip the `vsa-website-migration-tool/` folder).
 2. In WordPress Admin, go to **Plugins → Add New → Upload Plugin**, select the `.zip`, and click **Install Now → Activate**.
 3. Open **VSA Migration** in the WordPress admin sidebar.
 
@@ -75,8 +75,8 @@
 VSA-WP-Migration-Plugin/
 ├── README.md
 ├── LICENSE
-└── vsa-wp-migration/           # WordPress plugin root (ready to zip or upload to wp-content/plugins/)
-    ├── vsa-wp-migration.php
+└── vsa-website-migration-tool/           # WordPress plugin root (ready to zip or upload to wp-content/plugins/)
+    ├── vsa-website-migration-tool.php
     ├── uninstall.php
     ├── readme.txt
     ├── includes/

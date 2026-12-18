@@ -70,7 +70,7 @@ class Backup_Runner {
 		if ( 'gdrive' === $mode ) {
 			$destination = 'gdrive';
 			if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_Client' ) ) {
-				return new \WP_Error( 'gdrive_missing', __( 'Google Drive client module is unavailable.', 'vsa-wp-migration' ), array( 'status' => 500 ) );
+				return new \WP_Error( 'gdrive_missing', __( 'Google Drive client module is unavailable.', 'vsa-website-migration-tool' ), array( 'status' => 500 ) );
 			}
 			$gd_client = new \VSA\WPM\GDrive\GDrive_Client();
 			$about     = $gd_client->get_about();
@@ -120,7 +120,7 @@ class Backup_Runner {
 		}
 
 		$job['phase']   = 'db_export';
-		$job['message'] = __( 'Exporting WordPress database...', 'vsa-wp-migration' );
+		$job['message'] = __( 'Exporting WordPress database...', 'vsa-website-migration-tool' );
 		$this->job_manager->add_log( $job, 'Target archive: ' . $name );
 		$this->job_manager->save_job( $job['id'], $job );
 		set_transient( 'vsa_wpm_active_backup_lock', $job['id'], 1800 );
@@ -233,7 +233,7 @@ class Backup_Runner {
 		$job['progress'] = min( 20, (int) round( $ratio * 20 ) );
 		$job['message']  = sprintf(
 			/* translators: 1: completed tables, 2: total tables */
-			__( 'Exporting database (%1$d / %2$d tables)...', 'vsa-wp-migration' ),
+			__( 'Exporting database (%1$d / %2$d tables)...', 'vsa-website-migration-tool' ),
 			$res['tables_done'],
 			$res['tables_total']
 		);
@@ -242,7 +242,7 @@ class Backup_Runner {
 			$this->job_manager->add_log( $job, sprintf( 'Database exported (%d tables).', $res['tables_total'] ) );
 			$job['phase']    = 'file_scan';
 			$job['progress'] = 22;
-			$job['message']  = __( 'Scanning wp-content files...', 'vsa-wp-migration' );
+			$job['message']  = __( 'Scanning wp-content files...', 'vsa-website-migration-tool' );
 		}
 
 		return true;
@@ -269,18 +269,18 @@ class Backup_Runner {
 		$job['progress']             = $res['done'] ? 35 : 28;
 		$job['message']              = sprintf(
 			/* translators: %d: discovered file count */
-			__( 'Scanning files (%d discovered)...', 'vsa-wp-migration' ),
+			__( 'Scanning files (%d discovered)...', 'vsa-website-migration-tool' ),
 			$res['files_found']
 		);
 
 		if ( $res['done'] ) {
 			$target_dir = $job['params']['target_dir'];
 			if ( ! Compat::has_disk_space( $target_dir, $res['total_bytes'] ) ) {
-				return new \WP_Error( 'insufficient_disk_space', __( 'Insufficient free disk space on the server to build this backup.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'insufficient_disk_space', __( 'Insufficient free disk space on the server to build this backup.', 'vsa-website-migration-tool' ) );
 			}
 			$this->job_manager->add_log( $job, sprintf( 'Scanned %d files (%s).', $res['files_found'], size_format( $res['total_bytes'] ) ) );
 			$job['phase']   = 'archive_init';
-			$job['message'] = __( 'Creating .vsabackup archive header and database entry...', 'vsa-wp-migration' );
+			$job['message'] = __( 'Creating .vsabackup archive header and database entry...', 'vsa-website-migration-tool' );
 		}
 
 		return true;
@@ -344,7 +344,7 @@ class Backup_Runner {
 		);
 		$job['phase']             = 'archive_files';
 		$job['progress']          = 40;
-		$job['message']           = __( 'Archiving website files into .vsabackup...', 'vsa-wp-migration' );
+		$job['message']           = __( 'Archiving website files into .vsabackup...', 'vsa-website-migration-tool' );
 
 		return true;
 	}
@@ -371,7 +371,7 @@ class Backup_Runner {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$fp = @fopen( $index_file, 'rb' );
 		if ( ! $fp ) {
-			return new \WP_Error( 'index_open_failed', __( 'Could not open file index.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'index_open_failed', __( 'Could not open file index.', 'vsa-website-migration-tool' ) );
 		}
 
 		fseek( $fp, (int) $cursor['idx_offset'] );
@@ -422,7 +422,7 @@ class Backup_Runner {
 		$job['progress'] = min( $max_p, 40 + (int) round( ( $done / $total ) * ( $max_p - 40 ) ) );
 		$job['message']  = sprintf(
 			/* translators: 1: archived files count, 2: total files count */
-			__( 'Archiving files (%1$d / %2$d)...', 'vsa-wp-migration' ),
+			__( 'Archiving files (%1$d / %2$d)...', 'vsa-website-migration-tool' ),
 			$done,
 			$total
 		);
@@ -436,10 +436,10 @@ class Backup_Runner {
 
 			if ( 'gdrive' === $job['params']['mode'] ) {
 				$job['phase']   = 'upload_gdrive';
-				$job['message'] = __( 'Uploading .vsabackup to Google Drive...', 'vsa-wp-migration' );
+				$job['message'] = __( 'Uploading .vsabackup to Google Drive...', 'vsa-website-migration-tool' );
 			} else {
 				$job['phase']   = 'finalize';
-				$job['message'] = __( 'Finalizing backup...', 'vsa-wp-migration' );
+				$job['message'] = __( 'Finalizing backup...', 'vsa-website-migration-tool' );
 			}
 		} else {
 			$writer->close();
@@ -457,7 +457,7 @@ class Backup_Runner {
 	 */
 	private function phase_upload_gdrive( array &$job, $budget ) {
 		if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_Client' ) ) {
-			return new \WP_Error( 'gdrive_missing', __( 'Google Drive client module is unavailable.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'gdrive_missing', __( 'Google Drive client module is unavailable.', 'vsa-website-migration-tool' ) );
 		}
 
 		if ( ! isset( $job['cursor']['gdrive'] ) ) {
@@ -481,7 +481,7 @@ class Backup_Runner {
 		$job['progress'] = min( 98, 75 + (int) round( $ratio * 23 ) );
 		$job['message']  = sprintf(
 			/* translators: 1: uploaded size, 2: total size */
-			__( 'Uploading to Google Drive (%1$s / %2$s)...', 'vsa-wp-migration' ),
+			__( 'Uploading to Google Drive (%1$s / %2$s)...', 'vsa-website-migration-tool' ),
 			size_format( $res['uploaded_bytes'] ),
 			size_format( $res['total_bytes'] )
 		);
@@ -547,7 +547,7 @@ class Backup_Runner {
 		$job['status']                 = 'completed';
 		$job['phase']                  = 'completed';
 		$job['progress']               = 100;
-		$job['message']                = __( 'Backup completed successfully!', 'vsa-wp-migration' );
+		$job['message']                = __( 'Backup completed successfully!', 'vsa-website-migration-tool' );
 
 		$this->job_manager->add_log( $job, 'Backup job completed.' );
 

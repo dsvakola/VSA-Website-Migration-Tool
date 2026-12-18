@@ -22,7 +22,7 @@ class Path_Security {
 	/**
 	 * Default folder name inside wp-content/uploads.
 	 */
-	const DEFAULT_DIR_NAME = 'vsa-wp-migration-backups';
+	const DEFAULT_DIR_NAME = 'vsa-website-migration-tool-backups';
 
 	/**
 	 * Return the default protected backup directory path.
@@ -101,7 +101,7 @@ class Path_Security {
 		}
 
 		if ( strpos( $raw_path, "\0" ) !== false || strpos( $raw_path, '..' ) !== false ) {
-			return new \WP_Error( 'invalid_path', __( 'Path contains invalid traversal characters.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'invalid_path', __( 'Path contains invalid traversal characters.', 'vsa-website-migration-tool' ) );
 		}
 
 		$normalized = untrailingslashit( Compat::normalize_path( $raw_path ) );
@@ -109,34 +109,34 @@ class Path_Security {
 		// Require an absolute path (Unix /... or Windows C:/...).
 		$is_absolute = ( strpos( $normalized, '/' ) === 0 ) || ( preg_match( '/^[A-Za-z]:\//', $normalized ) === 1 );
 		if ( ! $is_absolute ) {
-			return new \WP_Error( 'relative_path', __( 'Please provide an absolute server directory path.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'relative_path', __( 'Please provide an absolute server directory path.', 'vsa-website-migration-tool' ) );
 		}
 
 		if ( $this->is_forbidden_system_path( $normalized ) ) {
-			return new \WP_Error( 'forbidden_path', __( 'This system or WordPress core directory cannot be used for backup storage.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'forbidden_path', __( 'This system or WordPress core directory cannot be used for backup storage.', 'vsa-website-migration-tool' ) );
 		}
 
 		if ( $create && ! is_dir( $normalized ) ) {
 			if ( ! wp_mkdir_p( $normalized ) ) {
-				return new \WP_Error( 'mkdir_failed', __( 'Could not create the specified directory. Check parent folder permissions.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'mkdir_failed', __( 'Could not create the specified directory. Check parent folder permissions.', 'vsa-website-migration-tool' ) );
 			}
 		}
 
 		if ( ! is_dir( $normalized ) ) {
-			return new \WP_Error( 'not_a_dir', __( 'The specified directory does not exist.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'not_a_dir', __( 'The specified directory does not exist.', 'vsa-website-migration-tool' ) );
 		}
 
 		$real = realpath( $normalized );
 		if ( false !== $real ) {
 			$normalized = untrailingslashit( Compat::normalize_path( $real ) );
 			if ( $this->is_forbidden_system_path( $normalized ) ) {
-				return new \WP_Error( 'forbidden_path', __( 'Resolved directory points to a protected system or WordPress core folder.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'forbidden_path', __( 'Resolved directory points to a protected system or WordPress core folder.', 'vsa-website-migration-tool' ) );
 			}
 		}
 
 		if ( $create ) {
 			if ( ! wp_is_writable( $normalized ) || ! $this->probe_write( $normalized ) ) {
-				return new \WP_Error( 'not_writable', __( 'The specified directory is not writable by PHP.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'not_writable', __( 'The specified directory is not writable by PHP.', 'vsa-website-migration-tool' ) );
 			}
 			$this->ensure_directory_protected( $normalized );
 		}
@@ -245,7 +245,7 @@ class Path_Security {
 
 		$htaccess = $dir . '/.htaccess';
 		if ( ! file_exists( $htaccess ) ) {
-			$rules = "# VSA WP Migration - Block direct public access to backups\n"
+			$rules = "# VSA Website Migration Tool - Block direct public access to backups\n"
 				. "<IfModule mod_authz_core.c>\n"
 				. "    Require all denied\n"
 				. "</IfModule>\n"
@@ -292,7 +292,7 @@ class Path_Security {
 		$relative = ltrim( Compat::normalize_path( $relative ), '/' );
 
 		if ( '' === $relative || strpos( $relative, '..' ) !== false ) {
-			return new \WP_Error( 'invalid_relative_path', __( 'Invalid file path.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'invalid_relative_path', __( 'Invalid file path.', 'vsa-website-migration-tool' ) );
 		}
 
 		return untrailingslashit( Compat::normalize_path( $base ) ) . '/' . $relative;

@@ -90,7 +90,7 @@ class VSA_Writer {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$fp = @fopen( $this->archive_path, 'wb' );
 		if ( ! $fp ) {
-			return new \WP_Error( 'archive_create_failed', __( 'Could not create .vsabackup archive file.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_create_failed', __( 'Could not create .vsabackup archive file.', 'vsa-website-migration-tool' ) );
 		}
 
 		$flags  = $this->use_compression ? 1 : 0;
@@ -102,7 +102,7 @@ class VSA_Writer {
 		fclose( $fp );
 
 		if ( 16 !== $written ) {
-			return new \WP_Error( 'archive_header_failed', __( 'Failed to write .vsabackup header.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_header_failed', __( 'Failed to write .vsabackup header.', 'vsa-website-migration-tool' ) );
 		}
 
 		return true;
@@ -118,12 +118,12 @@ class VSA_Writer {
 			return true;
 		}
 		if ( ! file_exists( $this->archive_path ) ) {
-			return new \WP_Error( 'archive_missing', __( 'Archive file does not exist for appending.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_missing', __( 'Archive file does not exist for appending.', 'vsa-website-migration-tool' ) );
 		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$fp = @fopen( $this->archive_path, 'ab' );
 		if ( ! $fp ) {
-			return new \WP_Error( 'archive_open_failed', __( 'Could not open .vsabackup archive for appending.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_open_failed', __( 'Could not open .vsabackup archive for appending.', 'vsa-website-migration-tool' ) );
 		}
 		$this->fp = $fp;
 		return true;
@@ -178,7 +178,7 @@ class VSA_Writer {
 		$header      = $this->build_entry_header( $type, $entry_flags, $relative_path, $uncompressed_size, $stored_size, $crc, $mtime );
 
 		if ( ! $this->write_all( $header . $relative_path . $payload ) ) {
-			return new \WP_Error( 'archive_write_failed', __( 'Failed to write entry to .vsabackup archive.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_write_failed', __( 'Failed to write entry to .vsabackup archive.', 'vsa-website-migration-tool' ) );
 		}
 
 		return $stored_size;
@@ -225,7 +225,7 @@ class VSA_Writer {
 		$header        = $this->build_entry_header( $type, 0, $relative_path, $size, $size, $crc, $mtime );
 
 		if ( ! $this->write_all( $header . $relative_path ) ) {
-			return new \WP_Error( 'archive_write_failed', __( 'Failed to write large file header.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_write_failed', __( 'Failed to write large file header.', 'vsa-website-migration-tool' ) );
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
@@ -245,7 +245,7 @@ class VSA_Writer {
 			if ( '' !== $chunk && ! $this->write_all( $chunk ) ) {
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 				fclose( $src );
-				return new \WP_Error( 'archive_stream_failed', __( 'Disk write error while archiving file.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'archive_stream_failed', __( 'Disk write error while archiving file.', 'vsa-website-migration-tool' ) );
 			}
 		}
 
@@ -268,7 +268,7 @@ class VSA_Writer {
 
 		$footer = $this->build_entry_header( 'E', 0, '', (int) $total_entries, 0, 0, time() );
 		if ( ! $this->write_all( $footer ) ) {
-			return new \WP_Error( 'archive_finalize_failed', __( 'Failed to finalize .vsabackup archive.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'archive_finalize_failed', __( 'Failed to finalize .vsabackup archive.', 'vsa-website-migration-tool' ) );
 		}
 
 		$this->close();

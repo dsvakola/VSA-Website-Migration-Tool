@@ -44,16 +44,16 @@ class Admin_UI {
 	}
 
 	/**
-	 * Register top-level VSA WP Migration admin menu.
+	 * Register top-level VSA Website Migration Tool admin menu.
 	 *
 	 * @return void
 	 */
 	public function add_menu_page() {
 		add_menu_page(
-			__( 'VSA WP Migration', 'vsa-wp-migration' ),
-			__( 'VSA Migration', 'vsa-wp-migration' ),
+			__( 'VSA Website Migration Tool', 'vsa-website-migration-tool' ),
+			__( 'VSA Migration', 'vsa-website-migration-tool' ),
 			'manage_options',
-			'vsa-wp-migration',
+			'vsa-website-migration-tool',
 			array( $this, 'render_page' ),
 			'dashicons-migrate',
 			80
@@ -67,7 +67,7 @@ class Admin_UI {
 	 * @return void
 	 */
 	public function enqueue_assets( $hook ) {
-		if ( 'toplevel_page_vsa-wp-migration' !== $hook ) {
+		if ( 'toplevel_page_vsa-website-migration-tool' !== $hook ) {
 			return;
 		}
 
@@ -104,15 +104,15 @@ class Admin_UI {
 				'activeDir'     => $this->path_security->get_active_backup_dir(),
 				'settings'      => $settings,
 				'i18n'          => array(
-					'confirmRestore'     => __( 'Restoring will overwrite your current database and wp-content files. Make sure you have a recent backup before proceeding. Continue?', 'vsa-wp-migration' ),
-					'confirmDelete'      => __( 'Permanently delete this .vsabackup file from the server?', 'vsa-wp-migration' ),
-					'confirmDisconnect'  => __( 'Disconnect your Google Drive account from this site?', 'vsa-wp-migration' ),
-					'selectFileFirst'    => __( 'Please choose a .vsabackup file first.', 'vsa-wp-migration' ),
-					'invalidExtension'   => __( 'Please select a valid .vsabackup file.', 'vsa-wp-migration' ),
-					'uploadingChunks'    => __( 'Uploading .vsabackup in safe chunks...', 'vsa-wp-migration' ),
-					'startingRestore'    => __( 'Starting restoration...', 'vsa-wp-migration' ),
-					'startingBackup'     => __( 'Initializing backup...', 'vsa-wp-migration' ),
-					'noBackups'          => __( 'No .vsabackup files found in this directory.', 'vsa-wp-migration' ),
+					'confirmRestore'     => __( 'Restoring will overwrite your current database and wp-content files. Make sure you have a recent backup before proceeding. Continue?', 'vsa-website-migration-tool' ),
+					'confirmDelete'      => __( 'Permanently delete this .vsabackup file from the server?', 'vsa-website-migration-tool' ),
+					'confirmDisconnect'  => __( 'Disconnect your Google Drive account from this site?', 'vsa-website-migration-tool' ),
+					'selectFileFirst'    => __( 'Please choose a .vsabackup file first.', 'vsa-website-migration-tool' ),
+					'invalidExtension'   => __( 'Please select a valid .vsabackup file.', 'vsa-website-migration-tool' ),
+					'uploadingChunks'    => __( 'Uploading .vsabackup in safe chunks...', 'vsa-website-migration-tool' ),
+					'startingRestore'    => __( 'Starting restoration...', 'vsa-website-migration-tool' ),
+					'startingBackup'     => __( 'Initializing backup...', 'vsa-website-migration-tool' ),
+					'noBackups'          => __( 'No .vsabackup files found in this directory.', 'vsa-website-migration-tool' ),
 				),
 			)
 		);
@@ -125,7 +125,7 @@ class Admin_UI {
 	 */
 	public function render_page() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to access this page.', 'vsa-wp-migration' ) );
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'vsa-website-migration-tool' ) );
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended

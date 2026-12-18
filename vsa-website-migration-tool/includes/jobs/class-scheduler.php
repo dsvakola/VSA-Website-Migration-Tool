@@ -47,7 +47,7 @@ class Scheduler {
 		if ( ! isset( $schedules['weekly'] ) ) {
 			$schedules['weekly'] = array(
 				'interval' => WEEK_IN_SECONDS,
-				'display'  => __( 'Once Weekly', 'vsa-wp-migration' ),
+				'display'  => __( 'Once Weekly', 'vsa-website-migration-tool' ),
 			);
 		}
 		return $schedules;

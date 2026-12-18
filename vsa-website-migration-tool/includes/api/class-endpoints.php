@@ -129,7 +129,7 @@ class Endpoints {
 		check_ajax_referer( 'vsa_wpm_nonce', 'nonce' );
 
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_send_json_error( array( 'message' => __( 'Unauthorized.', 'vsa-wp-migration' ) ), 403 );
+			wp_send_json_error( array( 'message' => __( 'Unauthorized.', 'vsa-website-migration-tool' ) ), 403 );
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -180,7 +180,7 @@ class Endpoints {
 		);
 
 		if ( ! isset( $map[ $route ] ) ) {
-			wp_send_json_error( array( 'message' => __( 'Unknown endpoint route.', 'vsa-wp-migration' ) ), 404 );
+			wp_send_json_error( array( 'message' => __( 'Unknown endpoint route.', 'vsa-website-migration-tool' ) ), 404 );
 		}
 
 		$method   = $map[ $route ];
@@ -296,7 +296,7 @@ class Endpoints {
 				if ( '' === $clean_email || ! is_email( $clean_email ) ) {
 					return new \WP_Error(
 						'invalid_email',
-						__( 'Please enter a valid notification email address, or leave it blank to use the Site Admin Email.', 'vsa-wp-migration' ),
+						__( 'Please enter a valid notification email address, or leave it blank to use the Site Admin Email.', 'vsa-website-migration-tool' ),
 						array( 'status' => 400 )
 					);
 				}
@@ -358,7 +358,7 @@ class Endpoints {
 			if ( '' === $recipient || ! is_email( $recipient ) ) {
 				return new \WP_Error(
 					'invalid_email',
-					__( 'Please enter a valid email address before sending a test email.', 'vsa-wp-migration' ),
+					__( 'Please enter a valid email address before sending a test email.', 'vsa-website-migration-tool' ),
 					array( 'status' => 400 )
 				);
 			}
@@ -372,7 +372,7 @@ class Endpoints {
 				'test_email_failed',
 				sprintf(
 					/* translators: %s: recipient email */
-					__( 'WordPress wp_mail() could not deliver the test email to %s. On local servers (XAMPP) or unconfigured hosts, configure SMTP.', 'vsa-wp-migration' ),
+					__( 'WordPress wp_mail() could not deliver the test email to %s. On local servers (XAMPP) or unconfigured hosts, configure SMTP.', 'vsa-website-migration-tool' ),
 					$res['recipient'] ? $res['recipient'] : get_option( 'admin_email', '' )
 				),
 				array( 'status' => 500 )
@@ -449,7 +449,7 @@ class Endpoints {
 		$target = $this->path_security->safe_join( $dir, $name );
 
 		if ( is_wp_error( $target ) || ! is_file( $target ) ) {
-			return new \WP_Error( 'file_not_found', __( 'Backup file not found.', 'vsa-wp-migration' ), array( 'status' => 404 ) );
+			return new \WP_Error( 'file_not_found', __( 'Backup file not found.', 'vsa-website-migration-tool' ), array( 'status' => 404 ) );
 		}
 
 		wp_delete_file( $target );
@@ -463,7 +463,7 @@ class Endpoints {
 	 */
 	public function handle_download() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Unauthorized.', 'vsa-wp-migration' ), 403 );
+			wp_die( esc_html__( 'Unauthorized.', 'vsa-website-migration-tool' ), 403 );
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -485,7 +485,7 @@ class Endpoints {
 
 		$filepath = $this->path_security->safe_join( $dir, $filename );
 		if ( is_wp_error( $filepath ) || ! is_readable( $filepath ) ) {
-			wp_die( esc_html__( 'Backup file not found or unreadable.', 'vsa-wp-migration' ), 404 );
+			wp_die( esc_html__( 'Backup file not found or unreadable.', 'vsa-website-migration-tool' ), 404 );
 		}
 
 		Compat::prepare_worker_environment();
@@ -562,7 +562,7 @@ class Endpoints {
 	 */
 	public function route_backup_start( \WP_REST_Request $request ) {
 		if ( ! class_exists( '\\VSA\\WPM\\Jobs\\Backup_Runner' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Backup engine not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Backup engine not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$runner = new \VSA\WPM\Jobs\Backup_Runner( $this->path_security, $this->job_manager );
 		return rest_ensure_response( $runner->start( $this->get_params( $request ) ) );
@@ -576,7 +576,7 @@ class Endpoints {
 	 */
 	public function route_backup_step( \WP_REST_Request $request ) {
 		if ( ! class_exists( '\\VSA\\WPM\\Jobs\\Backup_Runner' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Backup engine not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Backup engine not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$params = $this->get_params( $request );
 		$job_id = isset( $params['job_id'] ) ? (string) $params['job_id'] : '';
@@ -598,7 +598,7 @@ class Endpoints {
 			return $job;
 		}
 		$job['status']  = 'cancelled';
-		$job['message'] = __( 'Cancelled by user.', 'vsa-wp-migration' );
+		$job['message'] = __( 'Cancelled by user.', 'vsa-website-migration-tool' );
 		$this->job_manager->add_log( $job, 'Job cancelled by user.', 'warning' );
 		$this->job_manager->save_job( $job_id, $job );
 		$this->job_manager->cleanup_job_temp( $job_id );
@@ -616,7 +616,7 @@ class Endpoints {
 	 */
 	public function route_upload_chunk( \WP_REST_Request $request ) {
 		if ( ! class_exists( '\\VSA\\WPM\\Jobs\\Restore_Runner' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Restore engine not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Restore engine not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$runner = new \VSA\WPM\Jobs\Restore_Runner( $this->path_security, $this->job_manager );
 		return rest_ensure_response( $runner->receive_upload_chunk( $this->get_params( $request ) ) );
@@ -630,7 +630,7 @@ class Endpoints {
 	 */
 	public function route_restore_start( \WP_REST_Request $request ) {
 		if ( ! class_exists( '\\VSA\\WPM\\Jobs\\Restore_Runner' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Restore engine not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Restore engine not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$runner = new \VSA\WPM\Jobs\Restore_Runner( $this->path_security, $this->job_manager );
 		return rest_ensure_response( $runner->start( $this->get_params( $request ) ) );
@@ -644,7 +644,7 @@ class Endpoints {
 	 */
 	public function route_restore_step( \WP_REST_Request $request ) {
 		if ( ! class_exists( '\\VSA\\WPM\\Jobs\\Restore_Runner' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Restore engine not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Restore engine not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$params = $this->get_params( $request );
 		$job_id = isset( $params['job_id'] ) ? (string) $params['job_id'] : '';
@@ -659,7 +659,7 @@ class Endpoints {
 	 */
 	public function route_gdrive_status() {
 		if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_OAuth' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Google Drive module not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Google Drive module not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$oauth = new \VSA\WPM\GDrive\GDrive_OAuth();
 		return rest_ensure_response( $oauth->get_status() );
@@ -673,7 +673,7 @@ class Endpoints {
 	 */
 	public function route_gdrive_save_credentials( \WP_REST_Request $request ) {
 		if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_OAuth' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Google Drive module not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Google Drive module not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$oauth = new \VSA\WPM\GDrive\GDrive_OAuth();
 		return rest_ensure_response( $oauth->save_credentials( $this->get_params( $request ) ) );
@@ -686,7 +686,7 @@ class Endpoints {
 	 */
 	public function route_gdrive_auth_url() {
 		if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_OAuth' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Google Drive module not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Google Drive module not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$oauth = new \VSA\WPM\GDrive\GDrive_OAuth();
 		return rest_ensure_response( $oauth->get_authorization_url() );
@@ -699,16 +699,16 @@ class Endpoints {
 	 */
 	public function handle_gdrive_callback() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Unauthorized.', 'vsa-wp-migration' ), 403 );
+			wp_die( esc_html__( 'Unauthorized.', 'vsa-website-migration-tool' ), 403 );
 		}
 		if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_OAuth' ) ) {
-			wp_die( esc_html__( 'Google Drive module not loaded.', 'vsa-wp-migration' ), 501 );
+			wp_die( esc_html__( 'Google Drive module not loaded.', 'vsa-website-migration-tool' ), 501 );
 		}
 		$oauth = new \VSA\WPM\GDrive\GDrive_OAuth();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$result = $oauth->handle_callback( $_GET );
 
-		$redirect = admin_url( 'admin.php?page=vsa-wp-migration&tab=gdrive' );
+		$redirect = admin_url( 'admin.php?page=vsa-website-migration-tool&tab=gdrive' );
 		if ( is_wp_error( $result ) ) {
 			$redirect = add_query_arg( 'gdrive_error', rawurlencode( $result->get_error_message() ), $redirect );
 		} else {
@@ -725,7 +725,7 @@ class Endpoints {
 	 */
 	public function route_gdrive_disconnect() {
 		if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_OAuth' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Google Drive module not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Google Drive module not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$oauth = new \VSA\WPM\GDrive\GDrive_OAuth();
 		$oauth->disconnect();
@@ -740,7 +740,7 @@ class Endpoints {
 	 */
 	public function route_gdrive_list( \WP_REST_Request $request ) {
 		if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_Browser' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Google Drive browser not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Google Drive browser not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$params  = $this->get_params( $request );
 		$path    = isset( $params['path'] ) ? sanitize_text_field( (string) $params['path'] ) : '';
@@ -755,7 +755,7 @@ class Endpoints {
 	 */
 	public function route_gdrive_test() {
 		if ( ! class_exists( '\\VSA\\WPM\\GDrive\\GDrive_Client' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Google Drive client not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Google Drive client not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 		$client = new \VSA\WPM\GDrive\GDrive_Client();
 		return rest_ensure_response( $client->get_about() );
@@ -773,11 +773,11 @@ class Endpoints {
 		$expected = isset( $settings['cron_token'] ) ? (string) $settings['cron_token'] : '';
 
 		if ( '' === $expected || '' === $token || ! hash_equals( $expected, $token ) ) {
-			return new \WP_Error( 'forbidden', __( 'Invalid cron token.', 'vsa-wp-migration' ), array( 'status' => 403 ) );
+			return new \WP_Error( 'forbidden', __( 'Invalid cron token.', 'vsa-website-migration-tool' ), array( 'status' => 403 ) );
 		}
 
 		if ( ! class_exists( '\\VSA\\WPM\\Jobs\\Scheduler' ) ) {
-			return new \WP_Error( 'not_implemented', __( 'Scheduler not loaded.', 'vsa-wp-migration' ), array( 'status' => 501 ) );
+			return new \WP_Error( 'not_implemented', __( 'Scheduler not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}
 
 		$scheduler = new \VSA\WPM\Jobs\Scheduler();

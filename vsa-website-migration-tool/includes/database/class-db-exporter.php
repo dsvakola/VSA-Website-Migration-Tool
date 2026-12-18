@@ -86,7 +86,7 @@ class DB_Exporter {
 				'ddl_written' => false,
 			);
 
-			$header = "-- VSA WP Migration SQL Dump\n"
+			$header = "-- VSA Website Migration Tool SQL Dump\n"
 				. '-- Generated: ' . gmdate( 'c' ) . "\n"
 				. "-- VSA-Percent-Mode: raw\n"
 				. '-- Prefix: ' . $wpdb->prefix . "\n"
@@ -96,14 +96,14 @@ class DB_Exporter {
 
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 			if ( false === @file_put_contents( $sql_file, $header ) ) {
-				return new \WP_Error( 'db_sql_create_failed', __( 'Could not initialize database.sql dump file.', 'vsa-wp-migration' ) );
+				return new \WP_Error( 'db_sql_create_failed', __( 'Could not initialize database.sql dump file.', 'vsa-website-migration-tool' ) );
 			}
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$fp = @fopen( $sql_file, 'ab' );
 		if ( ! $fp ) {
-			return new \WP_Error( 'db_sql_open_failed', __( 'Could not open database.sql for writing.', 'vsa-wp-migration' ) );
+			return new \WP_Error( 'db_sql_open_failed', __( 'Could not open database.sql for writing.', 'vsa-website-migration-tool' ) );
 		}
 
 		$tables      = $cursor['tables'];

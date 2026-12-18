@@ -1,10 +1,10 @@
-=== VSA WP Migration ===
+=== VSA Website Migration Tool ===
 Contributors: vsacad
 Tags: backup, migration, google drive, restore, clone
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -14,7 +14,7 @@ Standalone WordPress backup & migration plugin with single-file .vsabackup expor
 
 Developed by **Prof. Dattaraj S. Vidyasagar** and **Prof. Yash Vidyasagar** for **Vidyasagar Academy** (https://vsa.edu.in/ | Support: softinquiry@vsa.edu.in | Source & Documentation: https://github.com/dsvakola/VSA-WP-Migration-Plugin).
 
-**VSA WP Migration** is a 100% free, standalone WordPress backup and migration plugin built to work reliably on **any** server environment—shared hosting (cPanel, BigRock, DirectAdmin), VPS, dedicated servers, Nginx, Apache, LiteSpeed, IIS, and Cloudflare-proxied websites.
+**VSA Website Migration Tool** is a 100% free, standalone WordPress backup and migration plugin built to work reliably on **any** server environment—shared hosting (cPanel, BigRock, DirectAdmin), VPS, dedicated servers, Nginx, Apache, LiteSpeed, IIS, and Cloudflare-proxied websites.
 
 ### Key Features
 
@@ -49,7 +49,7 @@ No data is transmitted to Google unless you explicitly configure credentials and
 
 == Installation ==
 
-1. Upload the `vsa-wp-migration` folder to `/wp-content/plugins/` or install via the WordPress Plugins screen.
+1. Upload the `vsa-website-migration-tool` folder to `/wp-content/plugins/` or install via the WordPress Plugins screen.
 2. Activate the plugin through the **Plugins** menu in WordPress.
 3. Go to **VSA Migration** in the WordPress admin sidebar.
 
@@ -66,6 +66,9 @@ No. All features—including unlimited-size chunked restore, custom server path 
 
 == Changelog ==
 
+= 1.0.6 =
+* Renamed plugin title and slug to **VSA Website Migration Tool** (`vsa-website-migration-tool`) for full WordPress.org Plugin Directory naming and trademark compliance (zero Plugin Check errors and zero warnings).
+
 = 1.0.5 =
 * Resolved all WordPress Plugin Check (PCP) errors: switched restore file application to `WP_Filesystem_Direct` and removed domain literals from input placeholder HTML.
 * Resolved PCP warnings for missing `Domain Path` directory, `set_time_limit()`/`$_POST['payload']` phpcs annotations, and direct DB backup/restore query annotations.
@@ -77,7 +80,7 @@ No. All features—including unlimited-size chunked restore, custom server path 
 * Removed deprecated `load_plugin_textdomain()` call for WordPress.org Plugin Check compliance.
 
 = 1.0.3 =
-* Added the official VSA WP Migration plugin icon in the dashboard header alongside the Vidyasagar Academy crest.
+* Added the official VSA Website Migration Tool plugin icon in the dashboard header alongside the Vidyasagar Academy crest.
 * Updated readme.txt metadata (Tested up to WordPress 7.2, concise short description) and added `is_uploaded_file()` check for chunk uploads ahead of WordPress.org submission.
 
 = 1.0.2 =
@@ -91,4 +94,4 @@ No. All features—including unlimited-size chunked restore, custom server path 
 * Added instant Google Drive API pre-flight check, 50 GB+ maintenance-lock refresh, overlapping cron-backup guard, cross-prefix usermeta rewrite, and Vidyasagar Academy branding/GPL-3.0 alignment.
 
 = 1.0.0 =
-* Initial release of VSA WP Migration.
+* Initial release of VSA Website Migration Tool.
