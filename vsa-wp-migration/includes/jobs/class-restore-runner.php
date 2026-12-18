@@ -519,7 +519,7 @@ class Restore_Runner {
 	}
 
 	/**
-	 * Phase 3: Move staged wp-content files into live WP_CONTENT_DIR in time-boxed batches.
+	 * Phase 3: Move staged wp-content files into live wp-content directory in time-boxed batches.
 	 *
 	 * @param array<string,mixed> $job      Job state (by ref).
 	 * @param string              $temp_dir Job temp directory.
@@ -530,7 +530,16 @@ class Restore_Runner {
 		$start    = microtime( true );
 		$idx_file = $temp_dir . '/apply.idx';
 		$stage    = $temp_dir . '/extracted';
-		$live     = untrailingslashit( Compat::normalize_path( WP_CONTENT_DIR ) );
+
+		if ( ! function_exists( 'WP_Filesystem' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+		if ( ! class_exists( '\\WP_Filesystem_Direct' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+		}
+		$wp_filesystem = new \WP_Filesystem_Direct( null );
+		$live          = untrailingslashit( Compat::normalize_path( $wp_filesystem->wp_content_dir() ) );
 
 		if ( ! file_exists( $idx_file ) ) {
 			$job['phase']   = 'db_import';
@@ -578,10 +587,9 @@ class Restore_Runner {
 				wp_delete_file( $dest );
 			}
 
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
-			if ( ! @rename( $src, $dest ) ) {
-				// Fallback copy if staging and wp-content sit on different filesystems.
-				@copy( $src, $dest ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( ! $wp_filesystem->move( $src, $dest, true ) ) {
+				// Fallback copy if staging and destination sit on different filesystems.
+				$wp_filesystem->copy( $src, $dest, true );
 				wp_delete_file( $src );
 			}
 		}

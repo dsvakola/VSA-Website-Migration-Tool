@@ -218,7 +218,7 @@ class DB_Importer {
 			}
 
 			$offset = (int) $cursor['row_offset'];
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$escaped_table} LIMIT %d OFFSET %d", self::SR_BATCH_ROWS, $offset ), ARRAY_A );
 
 			if ( ! is_array( $rows ) || empty( $rows ) ) {
@@ -293,7 +293,7 @@ class DB_Importer {
 		$has_options = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $shadow_options ) );
 		if ( $has_options ) {
 			// Ensure user_roles row matches new prefix if needed.
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$old_role_row = $wpdb->get_row( "SELECT option_name, option_value FROM `{$shadow_options}` WHERE option_name LIKE '%\\_user\\_roles' LIMIT 1", ARRAY_A );
 			if ( is_array( $old_role_row ) && $old_role_row['option_name'] !== $live_prefix . 'user_roles' ) {
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -312,9 +312,10 @@ class DB_Importer {
 			$has_usermeta = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $shadow_usermeta ) );
 			if ( $has_usermeta ) {
 				$old_like = $wpdb->esc_like( $old_prefix ) . '%';
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 				$wpdb->query(
 					$wpdb->prepare(
+						// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 						"UPDATE `{$shadow_usermeta}` SET meta_key = CONCAT(%s, SUBSTRING(meta_key, CHAR_LENGTH(%s) + 1)) WHERE meta_key LIKE %s",
 						$live_prefix,
 						$old_prefix,
@@ -370,13 +371,13 @@ class DB_Importer {
 		}
 
 		foreach ( $views_to_drop as $view ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$wpdb->query( "DROP VIEW IF EXISTS `{$view}`" );
 		}
 
 		if ( ! empty( $rename_pairs ) ) {
 			$rename_sql = 'RENAME TABLE ' . implode( ', ', $rename_pairs );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$ok = $wpdb->query( $rename_sql );
 			if ( false === $ok ) {
 				return new \WP_Error( 'atomic_swap_failed', sprintf( 'Database swap failed: %s', $wpdb->last_error ) );
@@ -385,7 +386,7 @@ class DB_Importer {
 
 		// Clean up old replaced tables.
 		foreach ( $old_to_drop as $drop_tbl ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$wpdb->query( "DROP TABLE IF EXISTS `{$drop_tbl}`" );
 		}
 
@@ -426,10 +427,10 @@ class DB_Importer {
 			foreach ( $rows as $row ) {
 				$name = '`' . str_replace( '`', '``', $row[0] ) . '`';
 				if ( isset( $row[1] ) && 'VIEW' === strtoupper( $row[1] ) ) {
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 					$wpdb->query( "DROP VIEW IF EXISTS {$name}" );
 				} else {
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 					$wpdb->query( "DROP TABLE IF EXISTS {$name}" );
 				}
 			}
@@ -464,7 +465,7 @@ class DB_Importer {
 		global $wpdb;
 
 		if ( strlen( $sql ) <= $safe_limit ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$res = $wpdb->query( $sql );
 			if ( false === $res && ! empty( $wpdb->last_error ) ) {
 				return new \WP_Error( 'sql_exec_failed', sprintf( 'SQL import error: %s', $wpdb->last_error ) );
@@ -475,7 +476,7 @@ class DB_Importer {
 		// Split multi-row INSERT INTO ... VALUES (...), (...); into smaller batches.
 		if ( ! preg_match( '/^(INSERT\s+(?:IGNORE\s+)?INTO\s+`[^`]+`\s*(?:\([^)]*\)\s*)?VALUES\s*)(.+);$/is', $sql, $m ) ) {
 			// Non-INSERT statement; execute directly and report if server packet limit is still exceeded.
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$res = $wpdb->query( $sql );
 			if ( false === $res && ! empty( $wpdb->last_error ) ) {
 				return new \WP_Error( 'sql_exec_failed', sprintf( 'SQL import error: %s', $wpdb->last_error ) );
@@ -490,7 +491,7 @@ class DB_Importer {
 
 		if ( count( $tuples ) <= 1 ) {
 			// Single row itself exceeds server max_allowed_packet; attempt direct run.
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$res = $wpdb->query( $sql );
 			if ( false === $res && ! empty( $wpdb->last_error ) ) {
 				return new \WP_Error( 'sql_exec_failed', sprintf( 'SQL import error (single row %s): %s', size_format( strlen( $sql ) ), $wpdb->last_error ) );
@@ -505,7 +506,7 @@ class DB_Importer {
 			$t_len = strlen( $tuple ) + 2;
 			if ( ! empty( $batch ) && ( $batch_len + $t_len ) > $safe_limit ) {
 				$chunk_sql = $prefix . implode( ",\n", $batch ) . ';';
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 				$res = $wpdb->query( $chunk_sql );
 				if ( false === $res && ! empty( $wpdb->last_error ) ) {
 					return new \WP_Error( 'sql_exec_failed', sprintf( 'SQL import error: %s', $wpdb->last_error ) );
@@ -519,7 +520,7 @@ class DB_Importer {
 
 		if ( ! empty( $batch ) ) {
 			$chunk_sql = $prefix . implode( ",\n", $batch ) . ';';
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$res = $wpdb->query( $chunk_sql );
 			if ( false === $res && ! empty( $wpdb->last_error ) ) {
 				return new \WP_Error( 'sql_exec_failed', sprintf( 'SQL import error: %s', $wpdb->last_error ) );
@@ -653,7 +654,7 @@ class DB_Importer {
 	private function get_primary_keys( $table ) {
 		global $wpdb;
 		$escaped = '`' . str_replace( '`', '``', $table ) . '`';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$cols = $wpdb->get_results( "SHOW COLUMNS FROM {$escaped}", ARRAY_A );
 		$pks  = array();
 		if ( is_array( $cols ) ) {
@@ -675,7 +676,7 @@ class DB_Importer {
 	private function get_text_columns( $table ) {
 		global $wpdb;
 		$escaped = '`' . str_replace( '`', '``', $table ) . '`';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$cols = $wpdb->get_results( "SHOW COLUMNS FROM {$escaped}", ARRAY_A );
 		$text = array();
 		if ( is_array( $cols ) ) {

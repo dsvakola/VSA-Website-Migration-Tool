@@ -143,7 +143,7 @@ class DB_Exporter {
 			// Export rows in batches of BATCH_ROWS.
 			$offset        = (int) $cursor['row_offset'];
 			$escaped_table = '`' . str_replace( '`', '``', $table_name ) . '`';
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$escaped_table} LIMIT %d OFFSET %d", self::BATCH_ROWS, $offset ), ARRAY_A );
 
 			if ( ! is_array( $rows ) || empty( $rows ) ) {
@@ -195,7 +195,7 @@ class DB_Exporter {
 	private function build_create_statement( $table_name, $is_view ) {
 		global $wpdb;
 		$escaped = '`' . str_replace( '`', '``', $table_name ) . '`';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$row = $wpdb->get_row( "SHOW CREATE TABLE {$escaped}", ARRAY_N );
 		if ( ! is_array( $row ) || empty( $row[1] ) ) {
 			return new \WP_Error( 'show_create_failed', sprintf( 'Failed to inspect schema for table %s', $table_name ) );

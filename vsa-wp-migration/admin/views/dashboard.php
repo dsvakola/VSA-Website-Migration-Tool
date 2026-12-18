@@ -315,7 +315,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 					</div>
 					<div class="vsa-field">
 						<label for="vsa-gd-client-id"><?php esc_html_e( 'Google Client ID', 'vsa-wp-migration' ); ?></label>
-						<input type="text" id="vsa-gd-client-id" class="large-text" autocomplete="off" placeholder="1234567890-xxxxxxxx.apps.googleusercontent.com" value="<?php echo esc_attr( $gdrive['client_id'] ); ?>">
+						<input type="text" id="vsa-gd-client-id" class="large-text" autocomplete="off" placeholder="<?php esc_attr_e( 'Paste your Google Cloud OAuth Client ID', 'vsa-wp-migration' ); ?>" value="<?php echo esc_attr( $gdrive['client_id'] ); ?>">
 					</div>
 					<div class="vsa-field">
 						<label for="vsa-gd-client-secret"><?php esc_html_e( 'Google Client Secret', 'vsa-wp-migration' ); ?></label>

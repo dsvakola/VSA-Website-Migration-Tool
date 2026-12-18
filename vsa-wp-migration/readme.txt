@@ -4,7 +4,7 @@ Tags: backup, migration, google drive, restore, clone
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -65,6 +65,10 @@ Yes. Backups, Google Drive transfers, uploads, and restores execute in small res
 No. All features—including unlimited-size chunked restore, custom server path storage, and Google Drive backup/restore—are included free of charge.
 
 == Changelog ==
+
+= 1.0.5 =
+* Resolved all WordPress Plugin Check (PCP) errors: switched restore file application to `WP_Filesystem_Direct` and removed domain literals from input placeholder HTML.
+* Resolved PCP warnings for missing `Domain Path` directory, `set_time_limit()`/`$_POST['payload']` phpcs annotations, and direct DB backup/restore query annotations.
 
 = 1.0.4 =
 * Added professional HTML email notifications (with Vidyasagar Academy footer) upon completion of automatic/manual Google Drive backups, simple file backups, and website restorations.
