@@ -4,7 +4,7 @@ Tags: backup, migration, google drive, restore, clone
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -65,6 +65,10 @@ Yes. Backups, Google Drive transfers, uploads, and restores execute in small res
 No. All features—including unlimited-size chunked restore, custom server path storage, and Google Drive backup/restore—are included free of charge.
 
 == Changelog ==
+
+= 1.0.2 =
+* Added one-click Google Cloud OAuth JSON (`client_secret_*.json`) import in Step 4 to auto-fill Client ID & Client Secret and check Redirect URI matching.
+* Fixed ZIP archive UNIX file/directory permissions (`0755` folders, `0644` files) so shared Linux/cPanel hosts serve CSS, JS, and logo assets reliably.
 
 = 1.0.1 =
 * Added dismissible top confirmation notice strip with automatic scroll-to-top on all save, verify, copy, test, delete, and completion actions.

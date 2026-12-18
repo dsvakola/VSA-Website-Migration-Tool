@@ -723,6 +723,39 @@
 		});
 	}
 
+	// Import Google Cloud OAuth client_secret_*.json file
+	if (qs('vsa-gd-json-file')) {
+		qs('vsa-gd-json-file').addEventListener('change', function () {
+			const input = qs('vsa-gd-json-file');
+			if (!input.files || !input.files.length) return;
+			const reader = new FileReader();
+			reader.onload = function (ev) {
+				try {
+					const parsed = JSON.parse(String(ev.target.result || '{}'));
+					const creds = parsed.web || parsed.installed || parsed;
+					if (!creds || !creds.client_id || !creds.client_secret) {
+						throw new Error('Invalid Google OAuth JSON file: missing client_id or client_secret.');
+					}
+					qs('vsa-gd-client-id').value = String(creds.client_id).trim();
+					qs('vsa-gd-client-secret').value = String(creds.client_secret).trim();
+					credsDirty = true;
+					syncButtonStates();
+
+					const expectedUri = qs('vsa-redirect-uri-code') ? qs('vsa-redirect-uri-code').textContent.trim() : '';
+					const uris = Array.isArray(creds.redirect_uris) ? creds.redirect_uris : [];
+					if (expectedUri && uris.length > 0 && uris.indexOf(expectedUri) === -1) {
+						showTopNotice('Credentials loaded from JSON, but notice your Authorized Redirect URI in Google Cloud does not list ' + expectedUri + ' yet.', 'error');
+					} else {
+						showTopNotice('Google OAuth JSON imported! Click "Save Credentials" below, then "Connect with Google".', 'success');
+					}
+				} catch (err) {
+					showTopNotice(err.message || 'Could not parse OAuth JSON file.', 'error');
+				}
+			};
+			reader.readAsText(input.files[0]);
+		});
+	}
+
 	// Google Drive Credentials & OAuth
 	['vsa-gd-client-id', 'vsa-gd-client-secret'].forEach(function (id) {
 		const el = qs(id);

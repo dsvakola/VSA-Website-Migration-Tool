@@ -304,7 +304,14 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 				</div>
 
 				<div class="vsa-wizard-step">
-					<h4><?php esc_html_e( 'Step 4: Paste Your Credentials & Connect', 'vsa-wp-migration' ); ?></h4>
+					<h4><?php esc_html_e( 'Step 4: Import OAuth JSON (or Paste Credentials) & Connect', 'vsa-wp-migration' ); ?></h4>
+					<div class="vsa-field">
+						<label for="vsa-gd-json-file"><?php esc_html_e( 'Quick Option: Import Google Cloud "Download JSON" File', 'vsa-wp-migration' ); ?></label>
+						<div class="vsa-inline-input">
+							<input type="file" id="vsa-gd-json-file" accept=".json,application/json">
+						</div>
+						<p class="description"><?php esc_html_e( 'Select the client_secret_*.json file downloaded from Google Cloud to auto-fill Client ID and Client Secret below.', 'vsa-wp-migration' ); ?></p>
+					</div>
 					<div class="vsa-field">
 						<label for="vsa-gd-client-id"><?php esc_html_e( 'Google Client ID', 'vsa-wp-migration' ); ?></label>
 						<input type="text" id="vsa-gd-client-id" class="large-text" autocomplete="off" placeholder="1234567890-xxxxxxxx.apps.googleusercontent.com" value="<?php echo esc_attr( $gdrive['client_id'] ); ?>">
