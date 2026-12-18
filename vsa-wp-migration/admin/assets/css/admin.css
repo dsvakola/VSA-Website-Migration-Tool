@@ -29,6 +29,18 @@
 	margin: 4px 0 0;
 	font-size: 12px;
 	color: #50575e;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+
+.vsa-academy-mini {
+	width: 18px;
+	height: 18px;
+	border-radius: 3px;
+	object-fit: contain;
+	vertical-align: middle;
 }
 
 .vsa-badge {

@@ -2,13 +2,13 @@
 Contributors: vsa
 Tags: backup, migration, google drive, restore, clone
 Requires at least: 5.8
-Tested up to: 6.7
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
-Standalone, universal WordPress backup and migration plugin with single-file .vsabackup export/restore, custom server storage path, and Google Drive integration.
+Standalone WordPress backup & migration plugin with single-file .vsabackup export/restore, custom server storage, and Google Drive integration.
 
 == Description ==
 
@@ -65,6 +65,10 @@ Yes. Backups, Google Drive transfers, uploads, and restores execute in small res
 No. All features—including unlimited-size chunked restore, custom server path storage, and Google Drive backup/restore—are included free of charge.
 
 == Changelog ==
+
+= 1.0.3 =
+* Added the official VSA WP Migration plugin icon in the dashboard header alongside the Vidyasagar Academy crest.
+* Updated readme.txt metadata (Tested up to WordPress 7.2, concise short description) and added `is_uploaded_file()` check for chunk uploads ahead of WordPress.org submission.
 
 = 1.0.2 =
 * Added one-click Google Cloud OAuth JSON (`client_secret_*.json`) import in Step 4 to auto-fill Client ID & Client Secret and check Redirect URI matching.

@@ -87,6 +87,9 @@ class Restore_Runner {
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		$tmp_name = $_FILES['chunk']['tmp_name'];
+		if ( ! is_uploaded_file( $tmp_name ) ) {
+			return new \WP_Error( 'invalid_upload', __( 'Invalid uploaded chunk file.', 'vsa-wp-migration' ), array( 'status' => 400 ) );
+		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$in = @fopen( $tmp_name, 'rb' );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen

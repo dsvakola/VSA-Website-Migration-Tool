@@ -26,11 +26,12 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 <div class="wrap vsa-wpm-wrap">
 	<div class="vsa-wpm-header">
 		<div class="vsa-brand-row">
-			<img src="<?php echo esc_url( VSA_WPM_URL . 'admin/assets/img/logo.png' ); ?>" alt="<?php esc_attr_e( 'Vidyasagar Academy Logo', 'vsa-wp-migration' ); ?>" class="vsa-brand-logo">
+			<img src="<?php echo esc_url( VSA_WPM_URL . 'admin/assets/img/plugin-icon.png' ); ?>" alt="<?php esc_attr_e( 'VSA WP Migration Icon', 'vsa-wp-migration' ); ?>" class="vsa-brand-logo">
 			<div>
 				<h1><?php esc_html_e( 'VSA WP Migration', 'vsa-wp-migration' ); ?> <span class="vsa-badge">v<?php echo esc_html( VSA_WPM_VERSION ); ?></span></h1>
 				<p class="vsa-subtitle"><?php esc_html_e( 'Standalone full-site backup & migration (.vsabackup) with custom server storage and Google Drive integration.', 'vsa-wp-migration' ); ?></p>
 				<p class="vsa-credits">
+					<img src="<?php echo esc_url( VSA_WPM_URL . 'admin/assets/img/logo.png' ); ?>" alt="<?php esc_attr_e( 'Vidyasagar Academy Logo', 'vsa-wp-migration' ); ?>" class="vsa-academy-mini">
 					<?php esc_html_e( 'Developed by Prof. Dattaraj S. Vidyasagar & Prof. Yash Vidyasagar for Vidyasagar Academy', 'vsa-wp-migration' ); ?>
 					&bull; <a href="https://vsa.edu.in/" target="_blank" rel="noopener noreferrer">https://vsa.edu.in/</a>
 					&bull; <a href="mailto:softinquiry@vsa.edu.in">softinquiry@vsa.edu.in</a>
