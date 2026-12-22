@@ -178,6 +178,8 @@ class File_Scanner {
 	private function build_exclusion_prefixes( $content_root, array $relocated, array $options ) {
 		$excludes = array(
 			$this->path_security->get_base_dir(),
+			Compat::get_uploads_dir() . '/' . Path_Security::LEGACY_DIR_NAME,
+			Compat::get_uploads_dir() . '/vsa-wp-migration-backups',
 			$this->path_security->get_default_backup_dir(),
 			$this->path_security->get_active_backup_dir(),
 			$this->path_security->get_work_dir(),
