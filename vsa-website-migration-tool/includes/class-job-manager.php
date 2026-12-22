@@ -74,6 +74,7 @@ class Job_Manager {
 		$state = array(
 			'id'         => $job_id,
 			'type'       => sanitize_key( $type ),
+			'version'    => VSA_WPM_VERSION,
 			'status'     => 'running', // running | completed | failed | cancelled
 			'phase'      => 'init',
 			'progress'   => 0,
@@ -134,6 +135,13 @@ class Job_Manager {
 		$data = json_decode( $raw, true );
 		if ( ! is_array( $data ) ) {
 			return new \WP_Error( 'job_corrupt', __( 'Job state file is corrupted.', 'vsa-website-migration-tool' ) );
+		}
+
+		// A job started before the storage folder was renamed continues at the new location.
+		foreach ( array( 'params', 'cursor', 'result' ) as $section ) {
+			if ( isset( $data[ $section ] ) && is_array( $data[ $section ] ) ) {
+				array_walk_recursive( $data[ $section ], array( $this->path_security, 'update_legacy_path' ) );
+			}
 		}
 
 		return $data;
@@ -283,13 +291,27 @@ class Job_Manager {
 	public function purge_stale() {
 		$work_dir = $this->path_security->get_work_dir();
 		$day_ago  = time() - DAY_IN_SECONDS;
+		$in_use   = array();
 
 		foreach ( (array) glob( $this->get_jobs_dir() . '/*.json' ) as $file ) {
-			if ( ! $file || (int) @filemtime( $file ) > $day_ago ) {
+			if ( ! $file ) {
 				continue;
 			}
-			$job = $this->get_job( basename( $file, '.json' ) );
-			if ( ! is_wp_error( $job ) && 'running' === $job['status'] ) {
+			$job     = $this->get_job( basename( $file, '.json' ) );
+			$running = ! is_wp_error( $job ) && 'running' === $job['status'];
+			$recent  = (int) @filemtime( $file ) > $day_ago;
+
+			// Long jobs, such as large Google Drive uploads, still need files that are older than a day.
+			if ( $running && ( $recent || ! empty( $job['cursor']['apply_started'] ) ) ) {
+				$in_use[] = $job['id'] . '.lock';
+				if ( ! empty( $job['params']['archive_path'] ) ) {
+					$in_use[] = basename( $job['params']['archive_path'] );
+				}
+			}
+			if ( $recent ) {
+				continue;
+			}
+			if ( $running ) {
 				// Files already replaced by an interrupted restore need the administrator's decision.
 				if ( ! empty( $job['cursor']['apply_started'] ) ) {
 					continue;
@@ -307,7 +329,7 @@ class Job_Manager {
 		$patterns = array( '/downloads/*.vsabackup', '/uploads/*.vsabackup*', '/jobs/*.lock', '/jobs/*.cancel', '/jobs/*.tmp-*' );
 		foreach ( $patterns as $pattern ) {
 			foreach ( (array) glob( $work_dir . $pattern ) as $file ) {
-				if ( $file && (int) @filemtime( $file ) < $day_ago ) {
+				if ( $file && (int) @filemtime( $file ) < $day_ago && ! in_array( basename( $file ), $in_use, true ) ) {
 					wp_delete_file( $file );
 				}
 			}

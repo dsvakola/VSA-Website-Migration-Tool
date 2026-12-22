@@ -99,12 +99,62 @@ class Path_Security {
 		}
 		$done   = true;
 		$legacy = Compat::get_uploads_dir() . '/' . self::LEGACY_DIR_NAME;
-		if ( ! is_dir( $legacy ) || is_dir( $new_dir ) ) {
+		if ( ! is_dir( $legacy ) || is_link( $legacy ) ) {
 			return;
 		}
 		$this->ensure_directory_protected( $this->get_base_dir() );
+		$this->move_directory( $legacy, $new_dir );
+	}
+
+	/**
+	 * Move a folder. Items that are in use stay behind and are moved on a later request.
+	 *
+	 * @param string $source Source folder.
+	 * @param string $target Target folder; merged into when it already exists.
+	 * @return void
+	 */
+	private function move_directory( $source, $target ) {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
-		@rename( $legacy, $new_dir );
+		if ( ! file_exists( $target ) && @rename( $source, $target ) ) {
+			return;
+		}
+		if ( ! wp_mkdir_p( $target ) ) {
+			return;
+		}
+		foreach ( array_diff( (array) @scandir( $source ), array( '.', '..' ) ) as $item ) {
+			$from = $source . '/' . $item;
+			$to   = $target . '/' . $item;
+			if ( is_dir( $from ) && ! is_link( $from ) ) {
+				$this->move_directory( $from, $to );
+			} elseif ( ! file_exists( $to ) ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
+				@rename( $from, $to );
+			} elseif ( in_array( $item, array( 'index.php', '.htaccess', 'web.config' ), true ) ) {
+				wp_delete_file( $from );
+			}
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		@rmdir( $source );
+	}
+
+	/**
+	 * Point a stored path from the pre-1.0.9 backup folder to its new location.
+	 *
+	 * @param mixed $value Stored value (by ref); anything but a moved path is left as it is.
+	 * @return void
+	 */
+	public function update_legacy_path( &$value ) {
+		if ( ! is_string( $value ) || false === strpos( $value, self::LEGACY_DIR_NAME ) ) {
+			return;
+		}
+		$legacy = Compat::get_uploads_dir() . '/' . self::LEGACY_DIR_NAME;
+		$path   = Compat::normalize_path( $value );
+		if ( $path !== $legacy && strpos( $path, $legacy . '/' ) !== 0 ) {
+			return;
+		}
+		if ( ! file_exists( $value ) ) {
+			$value = $this->get_default_backup_dir() . substr( $path, strlen( $legacy ) );
+		}
 	}
 
 	/**

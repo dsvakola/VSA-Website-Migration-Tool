@@ -275,6 +275,12 @@ class Restore_Runner {
 			return $job;
 		}
 
+		if ( empty( $job['version'] ) && ! in_array( $job['phase'], array( 'download_gdrive', 'verify' ), true ) ) {
+			$this->stop_job( $job, 'failed', __( 'The plugin was updated while this restore was running. Please start the restore again.', 'vsa-website-migration-tool' ) );
+			$this->job_manager->release_lock( $lock );
+			return $job;
+		}
+
 		$budget = Compat::get_time_budget();
 		$res    = true;
 

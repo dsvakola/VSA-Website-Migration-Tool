@@ -170,6 +170,10 @@ class Backup_Runner {
 		$budget = Compat::get_time_budget();
 		$result = true;
 
+		if ( empty( $job['version'] ) ) {
+			$this->upgrade_job( $job );
+		}
+
 		switch ( $job['phase'] ) {
 			case 'db_export':
 				$result = $this->phase_db_export( $job, $temp_dir, $budget );
@@ -211,6 +215,26 @@ class Backup_Runner {
 		$this->job_manager->save_job( $job['id'], $job );
 		$this->job_manager->release_lock( $lock );
 		return $job;
+	}
+
+	/**
+	 * Adapt a job that was started before the plugin was updated from 1.0.8 or earlier.
+	 *
+	 * Those versions did not record confirmed file lengths, so an archive that is still
+	 * being built is started again. A finished archive that is being uploaded is kept.
+	 *
+	 * @param array<string,mixed> $job Job state (by ref).
+	 * @return void
+	 */
+	private function upgrade_job( array &$job ) {
+		if ( in_array( $job['phase'], array( 'db_export', 'file_scan', 'archive_files' ), true ) ) {
+			$job['phase']  = 'db_export';
+			$job['cursor'] = array();
+			foreach ( array( 'files_total', 'files_done', 'bytes_processed' ) as $counter ) {
+				$job['stats'][ $counter ] = 0;
+			}
+		}
+		$job['version'] = VSA_WPM_VERSION;
 	}
 
 	/**
