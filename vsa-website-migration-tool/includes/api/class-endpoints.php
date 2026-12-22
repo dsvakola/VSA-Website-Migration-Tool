@@ -70,6 +70,111 @@ class Endpoints {
 	}
 
 	/**
+	 * Permission callback for the external cron URL: requires the site's secret token.
+	 *
+	 * @param \WP_REST_Request $request Request object.
+	 * @return bool
+	 */
+	public function check_cron_token( \WP_REST_Request $request ) {
+		$token    = sanitize_text_field( (string) $request->get_param( 'token' ) );
+		$settings = get_option( 'vsa_wpm_settings', array() );
+		$expected = isset( $settings['cron_token'] ) ? (string) $settings['cron_token'] : '';
+		return '' !== $expected && '' !== $token && hash_equals( $expected, $token );
+	}
+
+	/**
+	 * Build the nonce-protected download link of a backup (plain URL, not HTML-escaped).
+	 *
+	 * @param string $filename Backup file name.
+	 * @param string $job_id   Optional job ID for temporary downloads.
+	 * @return string
+	 */
+	public static function get_download_url( $filename, $job_id = '' ) {
+		$args = array(
+			'action'   => 'vsa_wpm_download',
+			'file'     => rawurlencode( $filename ),
+			'_wpnonce' => wp_create_nonce( 'vsa_wpm_download_' . $filename ),
+		);
+		if ( '' !== $job_id ) {
+			$args['job_id'] = rawurlencode( $job_id );
+		}
+		return add_query_arg( $args, admin_url( 'admin-post.php' ) );
+	}
+
+	/**
+	 * Sanitize request parameters. Only known parameters are kept, each cleaned for its own type.
+	 *
+	 * @param array<string,mixed> $raw Raw request parameters.
+	 * @return array<string,mixed>
+	 */
+	private function sanitize_params( array $raw ) {
+		$types = array(
+			'path'                     => 'text',
+			'storage_path'             => 'text',
+			'file'                     => 'text',
+			'job_id'                   => 'id',
+			'upload_id'                => 'id',
+			'chunk_index'              => 'int',
+			'total_chunks'             => 'int',
+			'source'                   => 'key',
+			'mode'                     => 'key',
+			'destination'              => 'key',
+			'gdrive_file_id'           => 'text',
+			'gdrive_path'              => 'text',
+			'gdrive_folder_path'       => 'text',
+			'gdrive_retention'         => 'int',
+			'local_retention'          => 'int',
+			'compression'              => 'bool',
+			'exclude_cache'            => 'bool',
+			'exclude_inactive_themes'  => 'bool',
+			'exclude_inactive_plugins' => 'bool',
+			'exclude_tables'           => 'list',
+			'exclude_paths'            => 'list',
+			'email_notifications'      => 'bool',
+			'notification_email'       => 'text', // Checked with sanitize_email() and is_email() later, so that a typing error can be reported.
+			'schedule_enabled'         => 'bool',
+			'schedule_frequency'       => 'key',
+			'client_id'                => 'text',
+			'client_secret'            => 'text',
+			'scope_mode'               => 'text',
+		);
+
+		$clean = array();
+		foreach ( $types as $name => $type ) {
+			if ( ! isset( $raw[ $name ] ) ) {
+				continue;
+			}
+			$value = $raw[ $name ];
+			if ( 'list' === $type ) {
+				$list           = is_array( $value ) ? array_filter( $value, 'is_scalar' ) : array();
+				$list           = array_map( 'sanitize_text_field', array_map( 'strval', $list ) );
+				$clean[ $name ] = array_values( array_filter( $list, 'strlen' ) );
+				continue;
+			}
+			if ( ! is_scalar( $value ) ) {
+				continue;
+			}
+			switch ( $type ) {
+				case 'int':
+					$clean[ $name ] = absint( $value );
+					break;
+				case 'bool':
+					$clean[ $name ] = rest_sanitize_boolean( $value ) ? 1 : 0;
+					break;
+				case 'key':
+					$clean[ $name ] = sanitize_key( (string) $value );
+					break;
+				case 'id':
+					$clean[ $name ] = preg_replace( '/[^a-zA-Z0-9\-]/', '', (string) $value );
+					break;
+				default:
+					$clean[ $name ] = sanitize_text_field( (string) $value );
+			}
+		}
+		return $clean;
+	}
+
+	/**
 	 * Register REST API endpoints.
 	 *
 	 * @return void
@@ -115,7 +220,7 @@ class Endpoints {
 			array(
 				'methods'             => 'GET',
 				'callback'            => array( $this, 'route_cron_run' ),
-				'permission_callback' => '__return_true',
+				'permission_callback' => array( $this, 'check_cron_token' ),
 			)
 		);
 	}
@@ -132,27 +237,16 @@ class Endpoints {
 			wp_send_json_error( array( 'message' => __( 'Unauthorized.', 'vsa-website-migration-tool' ) ), 403 );
 		}
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing
-		$route = isset( $_POST['route'] ) ? sanitize_text_field( wp_unslash( $_POST['route'] ) ) : '';
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$payload_raw = isset( $_POST['payload'] ) ? wp_unslash( $_POST['payload'] ) : '';
-		$params      = array();
+		$route   = isset( $_POST['route'] ) ? sanitize_text_field( wp_unslash( $_POST['route'] ) ) : '';
+		$payload = isset( $_POST['payload'] ) ? sanitize_textarea_field( wp_unslash( $_POST['payload'] ) ) : '';
+		$decoded = '' !== $payload ? json_decode( $payload, true ) : array();
+		$params  = $this->sanitize_params( is_array( $decoded ) ? $decoded : array() );
 
-		if ( is_string( $payload_raw ) && '' !== $payload_raw ) {
-			$decoded = json_decode( $payload_raw, true );
-			if ( is_array( $decoded ) ) {
-				$params = $decoded;
-			}
-		} elseif ( is_array( $payload_raw ) ) {
-			$params = $payload_raw;
-		}
-
-		// Merge flat $_POST fields (for multipart chunk uploads).
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing
-		foreach ( $_POST as $k => $v ) {
-			if ( ! in_array( $k, array( 'action', 'nonce', 'route', 'payload' ), true ) && ! isset( $params[ $k ] ) ) {
-				$params[ $k ] = is_string( $v ) ? wp_unslash( $v ) : $v;
-			}
+		// Fields of a multipart chunk upload are sent separately.
+		if ( isset( $_POST['upload_id'], $_POST['chunk_index'], $_POST['total_chunks'] ) ) {
+			$params['upload_id']    = preg_replace( '/[^a-zA-Z0-9\-]/', '', sanitize_text_field( wp_unslash( $_POST['upload_id'] ) ) );
+			$params['chunk_index']  = absint( $_POST['chunk_index'] );
+			$params['total_chunks'] = absint( $_POST['total_chunks'] );
 		}
 
 		$request = new \WP_REST_Request( 'POST', '/' . self::REST_NAMESPACE . $route );
@@ -220,13 +314,13 @@ class Endpoints {
 	private function get_params( \WP_REST_Request $request ) {
 		$json = $request->get_json_params();
 		if ( is_array( $json ) && ! empty( $json ) ) {
-			return $json;
+			return $this->sanitize_params( $json );
 		}
 		$body = $request->get_body_params();
 		if ( is_array( $body ) && ! empty( $body ) ) {
-			return $body;
+			return $this->sanitize_params( $body );
 		}
-		return $request->get_query_params();
+		return $this->sanitize_params( (array) $request->get_query_params() );
 	}
 
 	/**
@@ -399,16 +493,7 @@ class Endpoints {
 						continue;
 					}
 					$name         = basename( $file );
-					$download_url = wp_nonce_url(
-						add_query_arg(
-							array(
-								'action' => 'vsa_wpm_download',
-								'file'   => rawurlencode( $name ),
-							),
-							admin_url( 'admin-post.php' )
-						),
-						'vsa_wpm_download_' . $name
-					);
+					$download_url = self::get_download_url( $name );
 
 					$backups[] = array(
 						'name'         => $name,
@@ -585,7 +670,7 @@ class Endpoints {
 	}
 
 	/**
-	 * Cancel an active job and clean temporary staging files.
+	 * Cancel an active job and clean up everything it has written.
 	 *
 	 * @param \WP_REST_Request $request Request object.
 	 * @return \WP_REST_Response|\WP_Error
@@ -597,15 +682,11 @@ class Endpoints {
 		if ( is_wp_error( $job ) ) {
 			return $job;
 		}
-		$job['status']  = 'cancelled';
-		$job['message'] = __( 'Cancelled by user.', 'vsa-website-migration-tool' );
-		$this->job_manager->add_log( $job, 'Job cancelled by user.', 'warning' );
-		$this->job_manager->save_job( $job_id, $job );
-		$this->job_manager->cleanup_job_temp( $job_id );
-		delete_option( 'vsa_wpm_maintenance_lock' );
-		delete_transient( 'vsa_wpm_active_backup_lock' );
+		$runner = strpos( (string) $job['type'], 'restore' ) === 0
+			? new \VSA\WPM\Jobs\Restore_Runner( $this->path_security, $this->job_manager )
+			: new \VSA\WPM\Jobs\Backup_Runner( $this->path_security, $this->job_manager );
 
-		return rest_ensure_response( $job );
+		return rest_ensure_response( $runner->cancel( $job_id ) );
 	}
 
 	/**
@@ -705,8 +786,15 @@ class Endpoints {
 			wp_die( esc_html__( 'Google Drive module not loaded.', 'vsa-website-migration-tool' ), 501 );
 		}
 		$oauth = new \VSA\WPM\GDrive\GDrive_OAuth();
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$result = $oauth->handle_callback( $_GET );
+		// Google returns here without a WordPress nonce; handle_callback() verifies the one-time "state" value instead.
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended
+		$query = array(
+			'error' => isset( $_GET['error'] ) ? sanitize_text_field( wp_unslash( $_GET['error'] ) ) : '',
+			'state' => isset( $_GET['state'] ) ? sanitize_text_field( wp_unslash( $_GET['state'] ) ) : '',
+			'code'  => isset( $_GET['code'] ) ? sanitize_text_field( wp_unslash( $_GET['code'] ) ) : '',
+		);
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$result = $oauth->handle_callback( $query );
 
 		$redirect = admin_url( 'admin.php?page=vsa-website-migration-tool&tab=gdrive' );
 		if ( is_wp_error( $result ) ) {
@@ -764,18 +852,11 @@ class Endpoints {
 	/**
 	 * Token-authenticated external cron endpoint for cPanel/system cron jobs.
 	 *
-	 * @param \WP_REST_Request $request Request object.
+	 * The token is verified by check_cron_token() before this runs.
+	 *
 	 * @return \WP_REST_Response|\WP_Error
 	 */
-	public function route_cron_run( \WP_REST_Request $request ) {
-		$token    = (string) $request->get_param( 'token' );
-		$settings = get_option( 'vsa_wpm_settings', array() );
-		$expected = isset( $settings['cron_token'] ) ? (string) $settings['cron_token'] : '';
-
-		if ( '' === $expected || '' === $token || ! hash_equals( $expected, $token ) ) {
-			return new \WP_Error( 'forbidden', __( 'Invalid cron token.', 'vsa-website-migration-tool' ), array( 'status' => 403 ) );
-		}
-
+	public function route_cron_run() {
 		if ( ! class_exists( '\\VSA\\WPM\\Jobs\\Scheduler' ) ) {
 			return new \WP_Error( 'not_implemented', __( 'Scheduler not loaded.', 'vsa-website-migration-tool' ), array( 'status' => 501 ) );
 		}

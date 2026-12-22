@@ -28,7 +28,7 @@ class GDrive_Browser {
 	 *
 	 * @param GDrive_Client|null $client Optional GDrive_Client instance.
 	 */
-	public function __construct( GDrive_Client $client = null ) {
+	public function __construct( ?GDrive_Client $client = null ) {
 		$this->client = $client ? $client : new GDrive_Client();
 	}
 

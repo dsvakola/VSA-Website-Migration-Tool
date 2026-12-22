@@ -102,7 +102,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 					</label>
 					<label class="vsa-radio">
 						<input type="radio" name="vsa_file_dest" value="server">
-						<?php esc_html_e( 'Store .vsabackup on server (select folder path)', 'vsa-website-migration-tool' ); ?>
+						<?php esc_html_e( 'Store .vsabackup on server (default or your own folder)', 'vsa-website-migration-tool' ); ?>
 					</label>
 				</div>
 
@@ -120,6 +120,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 							'<code>' . esc_html( $default_dir ) . '</code>'
 						);
 						?>
+						<br><?php esc_html_e( 'Only sub-folders of uploads or wp-content are allowed (not plugins or themes).', 'vsa-website-migration-tool' ); ?>
 					</p>
 				</div>
 
@@ -402,6 +403,7 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 						<input type="text" id="vsa-set-storage-path" class="large-text" value="<?php echo esc_attr( isset( $settings['storage_path'] ) ? $settings['storage_path'] : '' ); ?>" placeholder="<?php echo esc_attr( $default_dir ); ?>">
 						<button type="button" id="vsa-set-validate-path" class="button"><?php esc_html_e( 'Verify', 'vsa-website-migration-tool' ); ?></button>
 					</div>
+					<p class="description"><?php esc_html_e( 'Only sub-folders of uploads or wp-content are allowed (not plugins or themes).', 'vsa-website-migration-tool' ); ?></p>
 				</div>
 				<div class="vsa-field">
 					<label for="vsa-set-local-retention"><?php esc_html_e( 'Keep Latest N Local Server Backups (0 = unlimited)', 'vsa-website-migration-tool' ); ?></label>

@@ -61,6 +61,148 @@ class Compat {
 	}
 
 	/**
+	 * Normalized absolute path of the WordPress content directory.
+	 *
+	 * @return string
+	 */
+	public static function get_content_dir() {
+		return untrailingslashit( self::normalize_path( WP_CONTENT_DIR ) );
+	}
+
+	/**
+	 * Normalized absolute path of the plugins directory.
+	 *
+	 * @return string
+	 */
+	public static function get_plugins_dir() {
+		return untrailingslashit( self::normalize_path( WP_PLUGIN_DIR ) );
+	}
+
+	/**
+	 * Normalized absolute path of the active themes root directory.
+	 *
+	 * @return string
+	 */
+	public static function get_themes_dir() {
+		return untrailingslashit( self::normalize_path( get_theme_root() ) );
+	}
+
+	/**
+	 * Normalized absolute path of the uploads base directory.
+	 *
+	 * @return string
+	 */
+	public static function get_uploads_dir() {
+		$upload_dir = wp_upload_dir( null, false );
+		if ( ! empty( $upload_dir['basedir'] ) ) {
+			return untrailingslashit( self::normalize_path( $upload_dir['basedir'] ) );
+		}
+		return self::get_content_dir() . '/uploads';
+	}
+
+	/**
+	 * Check whether a directory physically lives inside another one (symlinks resolved).
+	 *
+	 * @param string $path Directory path.
+	 * @param string $root Possible parent directory.
+	 * @return bool
+	 */
+	public static function is_path_inside( $path, $root ) {
+		$real_path = realpath( $path );
+		$real_root = realpath( $root );
+		$path      = untrailingslashit( self::normalize_path( $real_path ? $real_path : $path ) );
+		$root      = untrailingslashit( self::normalize_path( $real_root ? $real_root : $root ) );
+		if ( 'Windows' === PHP_OS_FAMILY ) {
+			$path = strtolower( $path );
+			$root = strtolower( $root );
+		}
+		return $path === $root || strpos( $path, $root . '/' ) === 0;
+	}
+
+	/**
+	 * List uploads, plugins, mu-plugins and theme folders located outside wp-content.
+	 *
+	 * @return array<int,array{abs:string,name:string}> Actual path and its standard wp-content folder name.
+	 */
+	public static function get_relocated_dirs() {
+		global $wp_theme_directories;
+
+		$dirs = array(
+			array( self::get_uploads_dir(), 'uploads' ),
+			array( self::get_plugins_dir(), 'plugins' ),
+			array( untrailingslashit( self::normalize_path( WPMU_PLUGIN_DIR ) ), 'mu-plugins' ),
+			array( self::get_themes_dir(), 'themes' ),
+		);
+		foreach ( (array) $wp_theme_directories as $theme_root ) {
+			$dirs[] = array( untrailingslashit( self::normalize_path( (string) $theme_root ) ), 'themes' );
+		}
+
+		$found   = array();
+		$content = self::get_content_dir();
+		foreach ( $dirs as $dir ) {
+			if ( '' !== $dir[0] && is_dir( $dir[0] ) && ! self::is_path_inside( $dir[0], $content ) ) {
+				$found[ $dir[0] ] = array(
+					'abs'  => $dir[0],
+					'name' => $dir[1],
+				);
+			}
+		}
+		return array_values( $found );
+	}
+
+	/**
+	 * Convert a path relative to a standard wp-content folder into its real location on this site.
+	 *
+	 * @param string                                   $rel       Relative path, e.g. "uploads/2026/a.jpg".
+	 * @param array<int,array{abs:string,name:string}> $relocated Result of get_relocated_dirs().
+	 * @return array{0:string,1:string} Base directory and path relative to it.
+	 */
+	public static function map_content_path( $rel, array $relocated ) {
+		foreach ( $relocated as $dir ) {
+			if ( strpos( $rel, $dir['name'] . '/' ) === 0 ) {
+				return array( $dir['abs'], substr( $rel, strlen( $dir['name'] ) + 1 ) );
+			}
+		}
+		return array( self::get_content_dir(), $rel );
+	}
+
+	/**
+	 * Open a file for writing at a known-good length, discarding anything after it.
+	 *
+	 * A step that is killed by the server can leave extra bytes behind. Cutting the file back to
+	 * the length stored in the job cursor makes it safe to repeat that step.
+	 *
+	 * @param string $file File path.
+	 * @param int    $size Length confirmed by the last completed step.
+	 * @return resource|false
+	 */
+	public static function open_at( $file, $size ) {
+		$size = max( 0, (int) $size );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		$fp = @fopen( $file, 'cb' );
+		if ( ! $fp ) {
+			return false;
+		}
+		$stat = fstat( $fp );
+		if ( ! is_array( $stat ) || $stat['size'] < $size || ! ftruncate( $fp, $size ) || 0 !== fseek( $fp, $size ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			fclose( $fp );
+			return false;
+		}
+		return $fp;
+	}
+
+	/**
+	 * Generate a long, unguessable lowercase token for folder and file names.
+	 *
+	 * @param int $length Token length.
+	 * @return string
+	 */
+	public static function random_token( $length = 32 ) {
+		return strtolower( wp_generate_password( max( 8, (int) $length ), false, false ) );
+	}
+
+	/**
 	 * Get current WordPress site URLs accounting for reverse proxies.
 	 *
 	 * @return array{siteurl:string,home:string,content_url:string}
@@ -258,7 +400,7 @@ class Compat {
 			'openssl_supported'  => self::supports_openssl(),
 			'disk_free_bytes'    => $free_bytes,
 			'abspath'            => self::normalize_path( ABSPATH ),
-			'wp_content_dir'     => self::normalize_path( WP_CONTENT_DIR ),
+			'wp_content_dir'     => self::get_content_dir(),
 			'site_urls'          => self::get_site_urls(),
 		);
 	}

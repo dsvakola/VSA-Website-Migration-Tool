@@ -25,6 +25,16 @@ class DB_Importer {
 	const SR_BATCH_ROWS = 200;
 
 	/**
+	 * Temporary row-number column used for tables without a primary key.
+	 */
+	const ROW_KEY = 'vsa_wpm_row_key';
+
+	/**
+	 * Options that belong to this site and must survive a restore.
+	 */
+	const PRESERVED_OPTIONS = array( 'vsa_wpm_settings', 'vsa_wpm_gdrive_auth', 'vsa_wpm_dir_key' );
+
+	/**
 	 * Execute a time-boxed SQL import slice from $sql_file into $shadow_prefix tables.
 	 *
 	 * @param string              $sql_file      Path to extracted database.sql.
@@ -62,7 +72,19 @@ class DB_Importer {
 				'bytes_total'   => $total_size,
 				'tables'        => array(),
 				'needs_pct_fix' => $needs_pct_fix,
+				'table_start'   => 0,
 			);
+		}
+
+		// If the previous step was killed, its last rows may already be imported: start that table again.
+		$marker = $sql_file . '.pos';
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( file_exists( $marker ) && (string) (int) $cursor['offset'] !== (string) @file_get_contents( $marker ) ) {
+			$cursor['offset'] = (int) $cursor['table_start'];
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		if ( false === @file_put_contents( $marker, 'running' ) ) {
+			return new \WP_Error( 'sql_marker_failed', __( 'Could not write to the restore working folder.', 'vsa-website-migration-tool' ) );
 		}
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
@@ -98,6 +120,9 @@ class DB_Importer {
 				$stmt   = substr( $buffer, 0, $pos );
 				$buffer = substr( $buffer, $pos + strlen( $delimiter ) );
 
+				if ( preg_match( '/^\s*DROP\s+(?:TABLE|VIEW)\s/i', $stmt ) ) {
+					$cursor['table_start'] = (int) $cursor['offset'];
+				}
 				$cursor['offset'] += strlen( $stmt ) + strlen( $delimiter );
 
 				$stmt = trim( $stmt );
@@ -148,6 +173,8 @@ class DB_Importer {
 
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		fclose( $fp );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		@file_put_contents( $marker, (string) (int) $cursor['offset'] );
 
 		return array(
 			'done'        => $done,
@@ -163,7 +190,7 @@ class DB_Importer {
 	 * @param array<string,string> $pairs         Search => replace pairs.
 	 * @param array<string,mixed>  $cursor        Search-replace cursor (passed by reference).
 	 * @param int                  $budget_sec    Time budget in seconds.
-	 * @return array{done:bool,tables_done:int,tables_total:int}
+	 * @return array{done:bool,tables_done:int,tables_total:int}|\WP_Error
 	 */
 	public function search_replace_slice( $shadow_prefix, array $pairs, array &$cursor, $budget_sec = 8 ) {
 		global $wpdb;
@@ -201,6 +228,10 @@ class DB_Importer {
 		$tables = $cursor['tables'];
 		$total  = count( $tables );
 
+		// If this step is killed, the database undoes it, so no value is ever replaced twice.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query( 'START TRANSACTION' );
+
 		while ( $cursor['table_index'] < $total ) {
 			if ( ( microtime( true ) - $start ) >= $budget_sec || Compat::is_memory_low() ) {
 				break;
@@ -208,20 +239,29 @@ class DB_Importer {
 
 			$table         = $tables[ $cursor['table_index'] ];
 			$escaped_table = '`' . str_replace( '`', '``', $table ) . '`';
-			$pk_cols       = $this->get_primary_keys( $table );
 			$text_cols     = $this->get_text_columns( $table );
 
-			if ( empty( $pk_cols ) || empty( $text_cols ) ) {
+			if ( empty( $text_cols ) ) {
 				++$cursor['table_index'];
 				$cursor['row_offset'] = 0;
 				continue;
 			}
 
+			$pk_cols = $this->get_primary_keys( $table );
+			if ( empty( $pk_cols ) ) {
+				$pk_cols = $this->add_row_key( $table );
+				if ( is_wp_error( $pk_cols ) ) {
+					return $pk_cols;
+				}
+			}
+
 			$offset = (int) $cursor['row_offset'];
+			$order  = '`' . implode( '`, `', str_replace( '`', '``', $pk_cols ) ) . '`';
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$escaped_table} LIMIT %d OFFSET %d", self::SR_BATCH_ROWS, $offset ), ARRAY_A );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$escaped_table} ORDER BY {$order} LIMIT %d OFFSET %d", self::SR_BATCH_ROWS, $offset ), ARRAY_A );
 
 			if ( ! is_array( $rows ) || empty( $rows ) ) {
+				$this->drop_row_key( $table, $pk_cols );
 				++$cursor['table_index'];
 				$cursor['row_offset'] = 0;
 				continue;
@@ -256,12 +296,16 @@ class DB_Importer {
 
 			$fetched = count( $rows );
 			if ( $fetched < self::SR_BATCH_ROWS ) {
+				$this->drop_row_key( $table, $pk_cols );
 				++$cursor['table_index'];
 				$cursor['row_offset'] = 0;
 			} else {
 				$cursor['row_offset'] = $offset + $fetched;
 			}
 		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query( 'COMMIT' );
 
 		return array(
 			'done'         => ( $cursor['table_index'] >= $total ),
@@ -283,15 +327,34 @@ class DB_Importer {
 
 		$live_prefix = $wpdb->prefix;
 
-		// Preserve current target site's VSA settings and Google Drive OAuth tokens.
-		$preserved_settings = get_option( 'vsa_wpm_settings', null );
-		$preserved_oauth    = get_option( 'vsa_wpm_gdrive_auth', null );
+		// Preserve current target site's plugin settings, Google Drive tokens and storage folder key.
+		$preserved = array();
+		foreach ( self::PRESERVED_OPTIONS as $option ) {
+			$preserved[ $option ] = get_option( $option, null );
+		}
 
 		// Fix user_roles option name if prefix changed!
 		$shadow_options = $shadow_prefix . 'options';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$has_options = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $shadow_options ) );
 		if ( $has_options ) {
+			// Write the preserved options into the new table first, so they are in place the moment it goes live.
+			foreach ( $preserved as $option => $value ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->delete( $shadow_options, array( 'option_name' => $option ) );
+				if ( null !== $value ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+					$wpdb->insert(
+						$shadow_options,
+						array(
+							'option_name'  => $option,
+							'option_value' => maybe_serialize( $value ),
+							'autoload'     => 'no',
+						)
+					);
+				}
+			}
+
 			// Ensure user_roles row matches new prefix if needed.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$old_role_row = $wpdb->get_row( "SELECT option_name, option_value FROM `{$shadow_options}` WHERE option_name LIKE '%\\_user\\_roles' LIMIT 1", ARRAY_A );
@@ -333,10 +396,8 @@ class DB_Importer {
 			return new \WP_Error( 'no_shadow_tables', __( 'No imported tables found for swap.', 'vsa-website-migration-tool' ) );
 		}
 
-		$archive_prefix = 'vsaold_' . substr( md5( $shadow_prefix ), 0, 6 ) . '_';
+		$archive_prefix = $this->get_old_prefix( $shadow_prefix );
 		$rename_pairs   = array();
-		$views_to_drop  = array();
-		$old_to_drop    = array();
 
 		// Collect existing live tables so we move them aside atomically.
 		$like_live = $wpdb->esc_like( $live_prefix ) . '%';
@@ -358,21 +419,10 @@ class DB_Importer {
 			$target_name = $live_prefix . $suffix;
 
 			if ( isset( $existing_live[ $target_name ] ) ) {
-				if ( 'VIEW' === $existing_live[ $target_name ] ) {
-					$views_to_drop[] = $target_name;
-				} else {
-					$old_name       = $archive_prefix . $suffix;
-					$rename_pairs[] = "`{$target_name}` TO `{$old_name}`";
-					$old_to_drop[]  = $old_name;
-				}
+				$rename_pairs[] = "`{$target_name}` TO `{$archive_prefix}{$suffix}`";
 			}
 
 			$rename_pairs[] = "`{$shadow_name}` TO `{$target_name}`";
-		}
-
-		foreach ( $views_to_drop as $view ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$wpdb->query( "DROP VIEW IF EXISTS `{$view}`" );
 		}
 
 		if ( ! empty( $rename_pairs ) ) {
@@ -385,10 +435,7 @@ class DB_Importer {
 		}
 
 		// Clean up old replaced tables.
-		foreach ( $old_to_drop as $drop_tbl ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$wpdb->query( "DROP TABLE IF EXISTS `{$drop_tbl}`" );
-		}
+		$this->cleanup_shadow_tables( $archive_prefix );
 
 		// Flush object cache BEFORE restoring preserved options so update_option() never short-circuits on stale cache.
 		if ( function_exists( 'wp_cache_flush' ) ) {
@@ -396,11 +443,10 @@ class DB_Importer {
 		}
 
 		// Restore target site's VSA Website Migration Tool settings & GDrive credentials + clear rewrite rules for regeneration.
-		if ( null !== $preserved_settings ) {
-			update_option( 'vsa_wpm_settings', $preserved_settings, false );
-		}
-		if ( null !== $preserved_oauth ) {
-			update_option( 'vsa_wpm_gdrive_auth', $preserved_oauth, false );
+		foreach ( $preserved as $option => $value ) {
+			if ( null !== $value ) {
+				update_option( $option, $value, false );
+			}
 		}
 		delete_option( 'vsa_wpm_maintenance_lock' );
 		update_option( 'rewrite_rules', '' );
@@ -413,6 +459,28 @@ class DB_Importer {
 	}
 
 	/**
+	 * Prefix under which the replaced live tables are kept until the swap is complete.
+	 *
+	 * @param string $shadow_prefix Shadow table prefix.
+	 * @return string
+	 */
+	public function get_old_prefix( $shadow_prefix ) {
+		return 'vsaold_' . substr( md5( $shadow_prefix ), 0, 6 ) . '_';
+	}
+
+	/**
+	 * Whether any tables with this prefix exist.
+	 *
+	 * @param string $prefix Table prefix.
+	 * @return bool
+	 */
+	public function has_tables( $prefix ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $prefix ) . '%' ) );
+	}
+
+	/**
 	 * Drop any leftover shadow tables if a restore job fails or is cancelled.
 	 *
 	 * @param string $shadow_prefix Shadow table prefix.
@@ -420,6 +488,8 @@ class DB_Importer {
 	 */
 	public function cleanup_shadow_tables( $shadow_prefix ) {
 		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query( 'SET FOREIGN_KEY_CHECKS = 0' );
 		$like = $wpdb->esc_like( $shadow_prefix ) . '%';
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SHOW FULL TABLES LIKE %s', $like ), ARRAY_N );
@@ -665,6 +735,56 @@ class DB_Importer {
 			}
 		}
 		return $pks;
+	}
+
+	/**
+	 * Give a temporary table without a primary key a numbered column, so each row can be updated on its own.
+	 *
+	 * @param string $table Temporary (shadow) table name.
+	 * @return string[]|\WP_Error Key column names.
+	 */
+	private function add_row_key( $table ) {
+		global $wpdb;
+		$escaped = '`' . str_replace( '`', '``', $table ) . '`';
+		$row_key = self::ROW_KEY;
+
+		// An existing AUTO_INCREMENT column already numbers the rows.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		foreach ( (array) $wpdb->get_results( "SHOW COLUMNS FROM {$escaped}", ARRAY_A ) as $col ) {
+			if ( stripos( (string) $col['Extra'], 'auto_increment' ) !== false ) {
+				return array( $col['Field'] );
+			}
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$added = $wpdb->query( "ALTER TABLE {$escaped} ADD COLUMN `{$row_key}` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY" );
+		if ( false === $added ) {
+			return new \WP_Error( 'row_key_failed', sprintf( 'Could not prepare table %1$s for URL replacement: %2$s', $table, $wpdb->last_error ) );
+		}
+		// The ALTER statement ended the open transaction.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query( 'START TRANSACTION' );
+		return array( self::ROW_KEY );
+	}
+
+	/**
+	 * Remove the numbered column added by add_row_key().
+	 *
+	 * @param string   $table   Temporary (shadow) table name.
+	 * @param string[] $pk_cols Key columns in use.
+	 * @return void
+	 */
+	private function drop_row_key( $table, array $pk_cols ) {
+		global $wpdb;
+		if ( array( self::ROW_KEY ) !== $pk_cols ) {
+			return;
+		}
+		$escaped = '`' . str_replace( '`', '``', $table ) . '`';
+		$row_key = self::ROW_KEY;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$wpdb->query( "ALTER TABLE {$escaped} DROP COLUMN `{$row_key}`" );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query( 'START TRANSACTION' );
 	}
 
 	/**

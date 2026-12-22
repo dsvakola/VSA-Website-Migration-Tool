@@ -31,7 +31,7 @@ class Job_Manager {
 	 *
 	 * @param Path_Security|null $path_security Optional Path_Security instance.
 	 */
-	public function __construct( Path_Security $path_security = null ) {
+	public function __construct( ?Path_Security $path_security = null ) {
 		$this->path_security = $path_security ? $path_security : new Path_Security();
 	}
 
@@ -242,6 +242,75 @@ class Job_Manager {
 			@flock( $handle, LOCK_UN );
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			@fclose( $handle );
+		}
+	}
+
+	/**
+	 * Ask a job to stop. A step that is still running notices this before it saves its state.
+	 *
+	 * @param string $job_id Job ID.
+	 * @return void
+	 */
+	public function request_cancel( $job_id ) {
+		$job_id = $this->sanitize_job_id( $job_id );
+		if ( ! is_wp_error( $job_id ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			@file_put_contents( $this->get_jobs_dir() . '/' . $job_id . '.cancel', '1' );
+		}
+	}
+
+	/**
+	 * Whether the user has asked this job to stop.
+	 *
+	 * @param string $job_id Job ID.
+	 * @return bool
+	 */
+	public function is_cancel_requested( $job_id ) {
+		$job_id = $this->sanitize_job_id( $job_id );
+		if ( is_wp_error( $job_id ) ) {
+			return false;
+		}
+		$file = $this->get_jobs_dir() . '/' . $job_id . '.cancel';
+		clearstatcache( true, $file );
+		return file_exists( $file );
+	}
+
+	/**
+	 * Remove old downloads, uploads, job files and abandoned jobs from the working folder.
+	 *
+	 * @return void
+	 */
+	public function purge_stale() {
+		$work_dir = $this->path_security->get_work_dir();
+		$day_ago  = time() - DAY_IN_SECONDS;
+
+		foreach ( (array) glob( $this->get_jobs_dir() . '/*.json' ) as $file ) {
+			if ( ! $file || (int) @filemtime( $file ) > $day_ago ) {
+				continue;
+			}
+			$job = $this->get_job( basename( $file, '.json' ) );
+			if ( ! is_wp_error( $job ) && 'running' === $job['status'] ) {
+				// Files already replaced by an interrupted restore need the administrator's decision.
+				if ( ! empty( $job['cursor']['apply_started'] ) ) {
+					continue;
+				}
+				$runner = strpos( (string) $job['type'], 'restore' ) === 0
+					? new \VSA\WPM\Jobs\Restore_Runner( $this->path_security, $this )
+					: new \VSA\WPM\Jobs\Backup_Runner( $this->path_security, $this );
+				$runner->cancel( $job['id'] );
+			}
+			if ( (int) @filemtime( $file ) < time() - WEEK_IN_SECONDS ) {
+				wp_delete_file( $file );
+			}
+		}
+
+		$patterns = array( '/downloads/*.vsabackup', '/uploads/*.vsabackup*', '/jobs/*.lock', '/jobs/*.cancel', '/jobs/*.tmp-*' );
+		foreach ( $patterns as $pattern ) {
+			foreach ( (array) glob( $work_dir . $pattern ) as $file ) {
+				if ( $file && (int) @filemtime( $file ) < $day_ago ) {
+					wp_delete_file( $file );
+				}
+			}
 		}
 	}
 

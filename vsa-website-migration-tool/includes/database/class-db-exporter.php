@@ -29,6 +29,13 @@ class DB_Exporter {
 	const STMT_END = "/*VSA_EOL*/\n";
 
 	/**
+	 * Row order columns already looked up, by table name.
+	 *
+	 * @var array<string,array{columns:string[],is_integer:bool,is_unsigned:bool}>
+	 */
+	private $row_keys = array();
+
+	/**
 	 * List all tables/views belonging to the current WordPress prefix.
 	 *
 	 * @param string[] $exclude_tables Optional table names to skip.
@@ -84,6 +91,8 @@ class DB_Exporter {
 				'table_index' => 0,
 				'row_offset'  => 0,
 				'ddl_written' => false,
+				'last_key'    => null,
+				'sql_size'    => 0,
 			);
 
 			$header = "-- VSA Website Migration Tool SQL Dump\n"
@@ -94,14 +103,13 @@ class DB_Exporter {
 				. "SET FOREIGN_KEY_CHECKS = 0;" . self::STMT_END
 				. "SET NAMES utf8mb4;" . self::STMT_END;
 
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			if ( false === @file_put_contents( $sql_file, $header ) ) {
+			if ( strlen( $header ) !== @file_put_contents( $sql_file, $header ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 				return new \WP_Error( 'db_sql_create_failed', __( 'Could not initialize database.sql dump file.', 'vsa-website-migration-tool' ) );
 			}
+			$cursor['sql_size'] = strlen( $header );
 		}
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		$fp = @fopen( $sql_file, 'ab' );
+		$fp = Compat::open_at( $sql_file, (int) $cursor['sql_size'] );
 		if ( ! $fp ) {
 			return new \WP_Error( 'db_sql_open_failed', __( 'Could not open database.sql for writing.', 'vsa-website-migration-tool' ) );
 		}
@@ -127,8 +135,9 @@ class DB_Exporter {
 					fclose( $fp );
 					return $ddl;
 				}
-				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-				fwrite( $fp, $ddl );
+				if ( ! $this->write_sql( $fp, $ddl ) ) {
+					return $this->write_error( $fp );
+				}
 				$cursor['ddl_written'] = true;
 
 				if ( $is_view ) {
@@ -143,38 +152,49 @@ class DB_Exporter {
 			// Export rows in batches of BATCH_ROWS.
 			$offset        = (int) $cursor['row_offset'];
 			$escaped_table = '`' . str_replace( '`', '``', $table_name ) . '`';
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$escaped_table} LIMIT %d OFFSET %d", self::BATCH_ROWS, $offset ), ARRAY_A );
+			$key           = $this->get_row_key( $table_name );
+			$order         = implode( ', ', array_map( array( $this, 'quote_identifier' ), $key['columns'] ) );
 
-			if ( ! is_array( $rows ) || empty( $rows ) ) {
-				++$table_index;
-				$cursor['table_index'] = $table_index;
-				$cursor['row_offset']  = 0;
-				$cursor['ddl_written'] = false;
-				continue;
+			if ( $key['is_integer'] ) {
+				// Reading by key position is unaffected by rows that are added or deleted during the backup.
+				$last_key = (string) $cursor['last_key'];
+				$where    = preg_match( '/^-?\d+$/', $last_key ) ? "WHERE {$order} > {$last_key}" : '';
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$escaped_table} {$where} ORDER BY {$order} LIMIT %d", self::BATCH_ROWS ), ARRAY_A );
+			} else {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$escaped_table} ORDER BY {$order} LIMIT %d OFFSET %d", self::BATCH_ROWS, $offset ), ARRAY_A );
 			}
 
-			$insert_sql = $this->build_insert_statement( $table_name, $rows );
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-			fwrite( $fp, $insert_sql );
+			if ( ! is_array( $rows ) || '' !== (string) $wpdb->last_error ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+				fclose( $fp );
+				return new \WP_Error( 'db_read_failed', sprintf( 'Could not read table %1$s: %2$s', $table_name, $wpdb->last_error ) );
+			}
+
+			if ( ! empty( $rows ) && ! $this->write_sql( $fp, $this->build_insert_statement( $table_name, $rows ) ) ) {
+				return $this->write_error( $fp );
+			}
 
 			$fetched = count( $rows );
 			if ( $fetched < self::BATCH_ROWS ) {
 				++$table_index;
 				$cursor['table_index'] = $table_index;
 				$cursor['row_offset']  = 0;
+				$cursor['last_key']    = null;
 				$cursor['ddl_written'] = false;
 			} else {
 				$cursor['row_offset'] = $offset + $fetched;
+				$cursor['last_key']   = $key['is_integer'] ? (string) $rows[ $fetched - 1 ][ $key['columns'][0] ] : null;
 			}
 		}
 
 		$done = ( $table_index >= $total );
-		if ( $done ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-			fwrite( $fp, 'SET FOREIGN_KEY_CHECKS = 1;' . self::STMT_END );
+		if ( $done && ! $this->write_sql( $fp, 'SET FOREIGN_KEY_CHECKS = 1;' . self::STMT_END ) ) {
+			return $this->write_error( $fp );
 		}
 
+		$cursor['sql_size'] = (int) ftell( $fp );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		fclose( $fp );
 
@@ -183,6 +203,79 @@ class DB_Exporter {
 			'tables_total' => $total,
 			'tables_done'  => min( $table_index, $total ),
 		);
+	}
+
+	/**
+	 * Write SQL text completely or report failure (for example when the disk is full).
+	 *
+	 * @param resource $fp  Open dump file.
+	 * @param string   $sql SQL text.
+	 * @return bool
+	 */
+	private function write_sql( $fp, $sql ) {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		return strlen( $sql ) === @fwrite( $fp, $sql ) && fflush( $fp );
+	}
+
+	/**
+	 * Close the dump and return the matching error.
+	 *
+	 * @param resource $fp Open dump file.
+	 * @return \WP_Error
+	 */
+	private function write_error( $fp ) {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		fclose( $fp );
+		return new \WP_Error( 'db_sql_write_failed', __( 'Could not write the database dump. The server disk may be full.', 'vsa-website-migration-tool' ) );
+	}
+
+	/**
+	 * Quote a table or column name.
+	 *
+	 * @param string $name Identifier.
+	 * @return string
+	 */
+	private function quote_identifier( $name ) {
+		return '`' . str_replace( '`', '``', $name ) . '`';
+	}
+
+	/**
+	 * Find the columns that give the rows of a table a fixed order.
+	 *
+	 * Uses the primary key, or every column when the table has none.
+	 *
+	 * @param string $table_name Table name.
+	 * @return array{columns:string[],is_integer:bool,is_unsigned:bool}
+	 */
+	private function get_row_key( $table_name ) {
+		global $wpdb;
+
+		if ( isset( $this->row_keys[ $table_name ] ) ) {
+			return $this->row_keys[ $table_name ];
+		}
+
+		$table = $this->quote_identifier( $table_name );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$columns = $wpdb->get_results( "SHOW COLUMNS FROM {$table}", ARRAY_A );
+		$primary = array();
+		$all     = array();
+		$type    = '';
+		foreach ( (array) $columns as $column ) {
+			$all[] = $column['Field'];
+			if ( 'PRI' === $column['Key'] ) {
+				$primary[] = $column['Field'];
+				$type      = strtolower( (string) $column['Type'] );
+			}
+		}
+
+		$key = array(
+			'columns'     => $primary ? $primary : $all,
+			'is_integer'  => 1 === count( $primary ) && preg_match( '/^(?:tiny|small|medium|big)?int/', $type ),
+			'is_unsigned' => strpos( $type, 'unsigned' ) !== false,
+		);
+
+		$this->row_keys[ $table_name ] = $key;
+		return $key;
 	}
 
 	/**
@@ -248,8 +341,8 @@ class DB_Exporter {
 				if ( null === $val ) {
 					$cells[] = 'NULL';
 				} elseif ( is_string( $val ) ) {
-					// Detect binary blobs containing null bytes and encode as hex literal.
-					if ( strpos( $val, "\0" ) !== false ) {
+					// Detect binary data (null bytes or invalid UTF-8) and encode as hex literal.
+					if ( strpos( $val, "\0" ) !== false || ! preg_match( '//u', $val ) ) {
 						$cells[] = '0x' . bin2hex( $val );
 					} else {
 						// Strip wpdb's internal % placeholder hash so %3A / %sitename% remain intact.

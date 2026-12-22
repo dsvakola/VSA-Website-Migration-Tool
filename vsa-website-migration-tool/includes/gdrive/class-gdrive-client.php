@@ -38,7 +38,7 @@ class GDrive_Client {
 	 *
 	 * @param GDrive_OAuth|null $oauth Optional GDrive_OAuth instance.
 	 */
-	public function __construct( GDrive_OAuth $oauth = null ) {
+	public function __construct( ?GDrive_OAuth $oauth = null ) {
 		$this->oauth = $oauth ? $oauth : new GDrive_OAuth();
 	}
 
@@ -322,8 +322,7 @@ class GDrive_Client {
 
 		$total_size = (int) $cursor['total_size'];
 
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		$fp = @fopen( $local_path, 'ab' );
+		$fp = Compat::open_at( $local_path, (int) $cursor['offset'] );
 		if ( ! $fp ) {
 			return new \WP_Error( 'dl_open_failed', __( 'Could not open local staging file for Google Drive download.', 'vsa-website-migration-tool' ) );
 		}
@@ -354,7 +353,7 @@ class GDrive_Client {
 			}
 
 			$code = (int) wp_remote_retrieve_response_code( $response );
-			if ( 200 !== $code && 206 !== $code ) {
+			if ( 206 !== $code && ( 200 !== $code || $offset > 0 ) ) {
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 				fclose( $fp );
 				return new \WP_Error(
@@ -369,7 +368,11 @@ class GDrive_Client {
 			}
 
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-			fwrite( $fp, $body );
+			if ( strlen( $body ) !== @fwrite( $fp, $body ) || ! fflush( $fp ) ) {
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+				fclose( $fp );
+				return new \WP_Error( 'dl_write_failed', __( 'Could not save the downloaded backup. The server disk may be full.', 'vsa-website-migration-tool' ) );
+			}
 			$cursor['offset'] += strlen( $body );
 		}
 

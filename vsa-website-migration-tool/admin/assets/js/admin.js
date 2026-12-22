@@ -577,7 +577,7 @@
 					'<td>' + escapeHtml(mb) + '</td>' +
 					'<td>' + escapeHtml(dt) + '</td>' +
 					'<td>' +
-					'<a class="button button-small" href="' + encodeURI(b.download_url) + '">Download</a> ' +
+					'<a class="button button-small" href="' + escapeAttr(b.download_url) + '">Download</a> ' +
 					'<button type="button" class="button button-small button-primary vsa-restore-local" data-file="' + escapeAttr(b.name) + '">Restore</button> ' +
 					'<button type="button" class="button button-small button-link-delete vsa-delete-local" data-file="' + escapeAttr(b.name) + '">Delete</button>' +
 					'</td></tr>';

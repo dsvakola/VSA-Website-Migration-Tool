@@ -4,7 +4,7 @@ Tags: backup, migration, google drive, restore, clone
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.8
+Stable tag: 1.0.9
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -20,7 +20,8 @@ Developed by **Prof. Dattaraj S. Vidyasagar** and **Prof. Yash Vidyasagar** for 
 
 1. **Simple File Backup (`.vsabackup`):**
    * Packages your full WordPress database and `wp-content` (themes, plugins, uploads, languages) into a single self-verifying `.vsabackup` file.
-   * **Download directly** via streamed download, or **store on the server** with custom directory path selection (auto-protected with `.htaccess`, `web.config`, and `index.php`).
+   * **Download directly** via streamed download, or **store on the server** in the default protected folder or in your own sub-folder of `uploads` or `wp-content`.
+   * Backup files and the default folder have long random names, in addition to `.htaccess`, `web.config` and `index.php` protection, so they cannot be guessed on servers such as Nginx that ignore those files.
 2. **Google Drive Backup & Auto-Backup:**
    * Connect directly using your own Google Cloud OAuth 2.0 Client ID and Client Secret (no middleman proxy servers).
    * Manual one-click backup or **automatic scheduled backups** (Hourly, Twice Daily, Daily, Weekly) to your Google Drive folder.
@@ -62,9 +63,27 @@ It is an open, streamable single-file archive format (`VSABAK01`) created in pur
 Yes. Backups, Google Drive transfers, uploads, and restores execute in small resumable chunks so they work even with 30-second timeouts and 2 MB upload limits.
 
 = Do I need to pay for any add-on for unlimited size or Google Drive? =
-No. All features—including unlimited-size chunked restore, custom server path storage, and Google Drive backup/restore—are included free of charge.
+No. All features—including unlimited-size chunked restore, custom storage folder, and Google Drive backup/restore—are included free of charge.
+
+= Where are backups stored on the server? =
+In `uploads/vsa-website-migration-tool/`, inside a folder with a long random name. You may choose another sub-folder of `uploads` or `wp-content`. Plugin, theme, WordPress core and outside folders are not accepted. Files made with the "Download" option are deleted from the server after 24 hours.
+
+= What happens if a restore fails or is cancelled? =
+The database is imported into temporary tables and checked first. Your live files are replaced only after that, and every replaced file is kept until the end, so a failed or cancelled restore puts your original files back and leaves your database unchanged.
 
 == Changelog ==
+
+= 1.0.9 =
+* Security: every request parameter is sanitized by type as soon as it is received.
+* Security: backup files and the storage folder now have long random names. Existing backups are moved automatically.
+* Security: custom storage is limited to sub-folders of `uploads` or `wp-content`; plugin, theme and core folders are refused.
+* Backups now include uploads, plugins and themes folders located outside `wp-content`.
+* Restore: files are replaced only after the database is ready, with automatic rollback if a step fails or is cancelled.
+* Backup: a full disk now stops the backup with a clear error, and an interrupted step can no longer leave partial or repeated data.
+* Fixed the Download button shown after a backup, repeated upload parts, URL replacement in tables without a primary key, and replacement of similar domains such as `old.com.au`.
+* Fixed scheduled backups not returning after the plugin is deactivated and activated again.
+* Cancelled jobs remove their partial files and temporary tables; temporary downloads are deleted after 24 hours.
+* Removed PHP 8.4 deprecation notices.
 
 = 1.0.8 =
 * Set distinct `Plugin URI` (`https://github.com/dsvakola/VSA-Website-Migration-Tool`) separate from `Author URI` (`https://vsa.edu.in/`) per WordPress.org Plugin Directory submission rules.

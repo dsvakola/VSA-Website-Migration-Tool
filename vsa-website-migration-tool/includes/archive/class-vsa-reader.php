@@ -257,7 +257,7 @@ class VSA_Reader {
 				return $data;
 			}
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			if ( false === @file_put_contents( $target_path, $data ) ) {
+			if ( strlen( $data ) !== @file_put_contents( $target_path, $data ) ) {
 				return new \WP_Error( 'extract_write_failed', sprintf( 'Failed to write extracted file: %s', $entry['path'] ) );
 			}
 			if ( $entry['mtime'] > 0 ) {
@@ -288,7 +288,7 @@ class VSA_Reader {
 			}
 			hash_update( $ctx, $buf );
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-			if ( false === fwrite( $out, $buf ) ) {
+			if ( strlen( $buf ) !== @fwrite( $out, $buf ) ) {
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 				fclose( $out );
 				return new \WP_Error( 'extract_disk_write_failed', sprintf( 'Disk write error extracting: %s', $entry['path'] ) );

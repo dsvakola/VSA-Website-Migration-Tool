@@ -20,19 +20,91 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Path_Security {
 
 	/**
-	 * Default folder name inside wp-content/uploads.
+	 * Plugin-slug folder name inside the uploads directory.
 	 */
-	const DEFAULT_DIR_NAME = 'vsa-website-migration-tool-backups';
+	const BASE_DIR_NAME = 'vsa-website-migration-tool';
+
+	/**
+	 * Legacy (pre-1.0.9) predictable folder name inside the uploads directory.
+	 */
+	const LEGACY_DIR_NAME = 'vsa-website-migration-tool-backups';
+
+	/**
+	 * Option that stores the secret, unguessable folder key.
+	 */
+	const DIR_KEY_OPTION = 'vsa_wpm_dir_key';
+
+	/**
+	 * Return the plugin's base storage folder (uploads/<plugin-slug>).
+	 *
+	 * @return string Normalized absolute path without trailing slash.
+	 */
+	public function get_base_dir() {
+		return Compat::get_uploads_dir() . '/' . self::BASE_DIR_NAME;
+	}
+
+	/**
+	 * Return the secret key used to build unguessable folder names.
+	 *
+	 * @return string
+	 */
+	private function get_dir_key() {
+		$key = (string) get_option( self::DIR_KEY_OPTION, '' );
+		if ( preg_match( '/^[a-z0-9]{24,}$/', $key ) ) {
+			return $key;
+		}
+
+		// Reuse the folder of an earlier installation so preserved backups stay listed after a reinstall.
+		$key     = '';
+		$folders = glob( $this->get_base_dir() . '/*', GLOB_ONLYDIR );
+		if ( is_array( $folders ) ) {
+			foreach ( $folders as $folder ) {
+				if ( preg_match( '/^[a-z0-9]{24,}$/', basename( $folder ) ) ) {
+					$key = basename( $folder );
+					break;
+				}
+			}
+		}
+		if ( '' === $key ) {
+			$key = Compat::random_token( 32 );
+		}
+		update_option( self::DIR_KEY_OPTION, $key, false );
+		return $key;
+	}
 
 	/**
 	 * Return the default protected backup directory path.
 	 *
+	 * The final folder name contains a long random key so that archives cannot be
+	 * located by guessing, even on web servers that ignore .htaccess / web.config.
+	 *
 	 * @return string Normalized absolute path without trailing slash.
 	 */
 	public function get_default_backup_dir() {
-		$upload_dir = wp_upload_dir( null, false );
-		$base       = ! empty( $upload_dir['basedir'] ) ? $upload_dir['basedir'] : WP_CONTENT_DIR . DIRECTORY_SEPARATOR . 'uploads';
-		return untrailingslashit( Compat::normalize_path( $base ) ) . '/' . self::DEFAULT_DIR_NAME;
+		$dir = $this->get_base_dir() . '/' . $this->get_dir_key();
+		$this->maybe_migrate_legacy_dir( $dir );
+		return $dir;
+	}
+
+	/**
+	 * Move a pre-1.0.9 predictable backup folder to the new unguessable location.
+	 *
+	 * @param string $new_dir New directory path.
+	 * @return void
+	 */
+	private function maybe_migrate_legacy_dir( $new_dir ) {
+		static $done = false;
+		if ( $done ) {
+			return;
+		}
+		$done   = true;
+		$legacy = Compat::get_uploads_dir() . '/' . self::LEGACY_DIR_NAME;
+		if ( ! is_dir( $legacy ) || is_dir( $new_dir ) ) {
+			return;
+		}
+		$this->ensure_directory_protected( $this->get_base_dir() );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
+		@rename( $legacy, $new_dir );
 	}
 
 	/**
@@ -52,6 +124,7 @@ class Path_Security {
 		}
 
 		$default = $this->get_default_backup_dir();
+		$this->ensure_directory_protected( $this->get_base_dir() );
 		$this->ensure_directory_protected( $default );
 		return $default;
 	}
@@ -76,6 +149,7 @@ class Path_Security {
 	 * @return void
 	 */
 	public function ensure_default_directories() {
+		$this->ensure_directory_protected( $this->get_base_dir() );
 		$this->ensure_directory_protected( $this->get_default_backup_dir() );
 		$this->ensure_directory_protected( $this->get_work_dir() );
 		$this->ensure_directory_protected( $this->get_work_dir() . '/jobs' );
@@ -112,8 +186,21 @@ class Path_Security {
 			return new \WP_Error( 'relative_path', __( 'Please provide an absolute server directory path.', 'vsa-website-migration-tool' ) );
 		}
 
-		if ( $this->is_forbidden_system_path( $normalized ) ) {
-			return new \WP_Error( 'forbidden_path', __( 'This system or WordPress core directory cannot be used for backup storage.', 'vsa-website-migration-tool' ) );
+		if ( ! $this->is_allowed_storage_path( $normalized ) ) {
+			return $this->forbidden_path_error();
+		}
+
+		// Resolve the closest existing parent first so that a symlink can never lead outside the allowed area.
+		$parent = $normalized;
+		while ( ! file_exists( $parent ) && dirname( $parent ) !== $parent ) {
+			$parent = dirname( $parent );
+		}
+		$real_parent = realpath( $parent );
+		if ( false !== $real_parent ) {
+			$resolved = untrailingslashit( Compat::normalize_path( $real_parent ) ) . substr( $normalized, strlen( $parent ) );
+			if ( ! $this->is_allowed_storage_path( $resolved ) ) {
+				return $this->forbidden_path_error();
+			}
 		}
 
 		if ( $create && ! is_dir( $normalized ) ) {
@@ -129,8 +216,8 @@ class Path_Security {
 		$real = realpath( $normalized );
 		if ( false !== $real ) {
 			$normalized = untrailingslashit( Compat::normalize_path( $real ) );
-			if ( $this->is_forbidden_system_path( $normalized ) ) {
-				return new \WP_Error( 'forbidden_path', __( 'Resolved directory points to a protected system or WordPress core folder.', 'vsa-website-migration-tool' ) );
+			if ( ! $this->is_allowed_storage_path( $normalized ) ) {
+				return $this->forbidden_path_error();
 			}
 		}
 
@@ -160,55 +247,56 @@ class Path_Security {
 	}
 
 	/**
-	 * Block dangerous OS root, system, or WordPress core/plugin directories.
+	 * Error returned when a custom storage path is outside the allowed area.
+	 *
+	 * @return \WP_Error
+	 */
+	private function forbidden_path_error() {
+		return new \WP_Error(
+			'forbidden_path',
+			sprintf(
+				/* translators: 1: uploads directory path, 2: wp-content directory path */
+				__( 'Backups can only be stored in a sub-folder of the uploads directory (%1$s) or of the content directory (%2$s). Plugin, theme, core and system folders are not allowed.', 'vsa-website-migration-tool' ),
+				Compat::get_uploads_dir(),
+				Compat::get_content_dir()
+			)
+		);
+	}
+
+	/**
+	 * Only allow a sub-folder of uploads or wp-content, never plugin, theme, core or upgrade folders.
 	 *
 	 * @param string $path Normalized path without trailing slash.
 	 * @return bool
 	 */
-	private function is_forbidden_system_path( $path ) {
-		$lower = strtolower( $path );
-
-		// Root paths like "/" or "c:".
-		if ( '' === $lower || '/' === $lower || preg_match( '/^[a-z]:$/', $lower ) ) {
-			return true;
-		}
-
-		$blocked_exact = array(
-			'/bin',
-			'/boot',
-			'/dev',
-			'/etc',
-			'/lib',
-			'/lib64',
-			'/proc',
-			'/root',
-			'/sbin',
-			'/sys',
-			'/usr',
-			'/var/log',
-			'c:/windows',
-			'c:/program files',
-			'c:/program files (x86)',
+	private function is_allowed_storage_path( $path ) {
+		$path    = strtolower( $path );
+		$roots   = array( Compat::get_uploads_dir(), Compat::get_content_dir() );
+		$content = strtolower( Compat::get_content_dir() );
+		$blocked = array(
+			strtolower( Compat::get_plugins_dir() ),
+			strtolower( Compat::get_themes_dir() ),
+			strtolower( untrailingslashit( Compat::normalize_path( VSA_WPM_PATH ) ) ),
+			strtolower( untrailingslashit( Compat::normalize_path( ABSPATH ) ) ) . '/wp-admin',
+			strtolower( untrailingslashit( Compat::normalize_path( ABSPATH ) ) ) . '/' . strtolower( WPINC ),
 		);
-
-		foreach ( $blocked_exact as $sys ) {
-			if ( $lower === $sys || strpos( $lower, $sys . '/' ) === 0 ) {
-				return true;
-			}
+		foreach ( array( 'plugins', 'themes', 'mu-plugins', 'languages', 'upgrade', 'upgrade-temp-backup', 'cache' ) as $folder ) {
+			$blocked[] = $content . '/' . $folder;
 		}
 
-		$abspath_norm  = untrailingslashit( strtolower( Compat::normalize_path( ABSPATH ) ) );
-		$plugin_norm   = untrailingslashit( strtolower( Compat::normalize_path( VSA_WPM_PATH ) ) );
-		$wp_admin_norm = $abspath_norm . '/wp-admin';
-		$wp_inc_norm   = $abspath_norm . '/wp-includes';
-
-		if (
-			$lower === $abspath_norm ||
-			$lower === $wp_admin_norm || strpos( $lower, $wp_admin_norm . '/' ) === 0 ||
-			$lower === $wp_inc_norm || strpos( $lower, $wp_inc_norm . '/' ) === 0 ||
-			$lower === $plugin_norm || strpos( $lower, $plugin_norm . '/' ) === 0
-		) {
-			return true;
+		foreach ( $roots as $root ) {
+			$real = realpath( $root );
+			foreach ( array_filter( array( $root, $real ? untrailingslashit( Compat::normalize_path( $real ) ) : '' ) ) as $base ) {
+				$base = strtolower( $base );
+				if ( strpos( $path, $base . '/' ) === 0 ) {
+					foreach ( $blocked as $bad ) {
+						if ( $path === $bad || strpos( $path, $bad . '/' ) === 0 ) {
+							return false;
+						}
+					}
+					return true;
+				}
+			}
 		}
 
 		return false;
@@ -258,13 +346,16 @@ class Path_Security {
 		}
 
 		$web_config = $dir . '/web.config';
-		if ( ! file_exists( $web_config ) ) {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( ! file_exists( $web_config ) || strpos( (string) @file_get_contents( $web_config ), '<deny users=' ) !== false ) {
 			$iis_rules = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 				. "<configuration>\n"
 				. "    <system.webServer>\n"
-				. "        <authorization>\n"
-				. "            <deny users=\"*\" />\n"
-				. "        </authorization>\n"
+				. "        <security>\n"
+				. "            <requestFiltering>\n"
+				. "                <fileExtensions allowUnlisted=\"false\" />\n"
+				. "            </requestFiltering>\n"
+				. "        </security>\n"
 				. "    </system.webServer>\n"
 				. "</configuration>\n";
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents

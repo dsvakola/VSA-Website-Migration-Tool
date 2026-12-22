@@ -111,22 +111,55 @@ class VSA_Writer {
 	/**
 	 * Open an existing .vsabackup file for appending entries.
 	 *
+	 * @param int|null $size Confirmed archive length; anything after it is discarded. Null keeps the whole file.
 	 * @return true|\WP_Error
 	 */
-	public function open_for_append() {
+	public function open_for_append( $size = null ) {
 		if ( $this->fp ) {
 			return true;
 		}
 		if ( ! file_exists( $this->archive_path ) ) {
 			return new \WP_Error( 'archive_missing', __( 'Archive file does not exist for appending.', 'vsa-website-migration-tool' ) );
 		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		$fp = @fopen( $this->archive_path, 'ab' );
+		if ( null === $size ) {
+			clearstatcache( true, $this->archive_path );
+			$size = (int) filesize( $this->archive_path );
+		}
+		$fp = Compat::open_at( $this->archive_path, $size );
 		if ( ! $fp ) {
 			return new \WP_Error( 'archive_open_failed', __( 'Could not open .vsabackup archive for appending.', 'vsa-website-migration-tool' ) );
 		}
 		$this->fp = $fp;
 		return true;
+	}
+
+	/**
+	 * Current archive length in bytes (while open for appending).
+	 *
+	 * @return int
+	 */
+	public function get_size() {
+		return is_resource( $this->fp ) ? (int) ftell( $this->fp ) : 0;
+	}
+
+	/**
+	 * Cut the open archive back to an earlier length, removing an incomplete entry.
+	 *
+	 * @param int $size Length in bytes.
+	 * @return bool
+	 */
+	public function truncate( $size ) {
+		return is_resource( $this->fp ) && fflush( $this->fp ) && ftruncate( $this->fp, $size ) && 0 === fseek( $this->fp, $size );
+	}
+
+	/**
+	 * Whether an add_file() error only concerns the source file, so that the backup may skip it.
+	 *
+	 * @param \WP_Error $error Error returned by add_file().
+	 * @return bool
+	 */
+	public static function is_source_error( $error ) {
+		return in_array( $error->get_error_code(), array( 'source_unreadable', 'source_read_failed', 'source_open_failed', 'source_stream_failed' ), true );
 	}
 
 	/**
@@ -178,7 +211,7 @@ class VSA_Writer {
 		$header      = $this->build_entry_header( $type, $entry_flags, $relative_path, $uncompressed_size, $stored_size, $crc, $mtime );
 
 		if ( ! $this->write_all( $header . $relative_path . $payload ) ) {
-			return new \WP_Error( 'archive_write_failed', __( 'Failed to write entry to .vsabackup archive.', 'vsa-website-migration-tool' ) );
+			return new \WP_Error( 'archive_write_failed', __( 'Could not write to the backup archive. The server disk may be full.', 'vsa-website-migration-tool' ) );
 		}
 
 		return $stored_size;
@@ -216,42 +249,48 @@ class VSA_Writer {
 			return $open;
 		}
 
-		$crc = $this->compute_file_crc32( $source_path );
-		if ( false === $crc ) {
-			return new \WP_Error( 'crc_failed', sprintf( 'Failed to checksum file: %s', $relative_path ) );
-		}
-
-		$relative_path = ltrim( Compat::normalize_path( $relative_path ), '/' );
-		$header        = $this->build_entry_header( $type, 0, $relative_path, $size, $size, $crc, $mtime );
-
-		if ( ! $this->write_all( $header . $relative_path ) ) {
-			return new \WP_Error( 'archive_write_failed', __( 'Failed to write large file header.', 'vsa-website-migration-tool' ) );
-		}
-
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$src = @fopen( $source_path, 'rb' );
 		if ( ! $src ) {
 			return new \WP_Error( 'source_open_failed', sprintf( 'Could not open file for streaming: %s', $relative_path ) );
 		}
 
-		while ( ! feof( $src ) ) {
+		$relative_path = ltrim( Compat::normalize_path( $relative_path ), '/' );
+		$entry_start   = $this->get_size();
+		$ctx           = hash_init( 'crc32b' );
+		$copied        = 0;
+
+		// The size and checksum are filled in afterwards, so a file that changes while it is read stays consistent.
+		$ok = $this->write_all( $this->build_entry_header( $type, 0, $relative_path, 0, 0, 0, $mtime ) . $relative_path );
+
+		while ( $ok && $copied < $size && ! feof( $src ) ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
-			$chunk = fread( $src, self::STREAM_BUFFER );
+			$chunk = fread( $src, min( self::STREAM_BUFFER, $size - $copied ) );
 			if ( false === $chunk ) {
 				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 				fclose( $src );
 				return new \WP_Error( 'source_stream_failed', sprintf( 'Read error while streaming: %s', $relative_path ) );
 			}
-			if ( '' !== $chunk && ! $this->write_all( $chunk ) ) {
-				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-				fclose( $src );
-				return new \WP_Error( 'archive_stream_failed', __( 'Disk write error while archiving file.', 'vsa-website-migration-tool' ) );
-			}
+			hash_update( $ctx, $chunk );
+			$copied += strlen( $chunk );
+			$ok      = $this->write_all( $chunk );
 		}
-
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		fclose( $src );
-		return $size;
+
+		if ( $ok ) {
+			$entry_end = $this->get_size();
+			$crc       = unpack( 'N', hash_final( $ctx, true ) )[1];
+			$ok        = 0 === fseek( $this->fp, $entry_start )
+				&& $this->write_all( $this->build_entry_header( $type, 0, $relative_path, $copied, $copied, $crc, $mtime ) )
+				&& fflush( $this->fp )
+				&& 0 === fseek( $this->fp, $entry_end );
+		}
+		if ( ! $ok ) {
+			return new \WP_Error( 'archive_stream_failed', __( 'Could not write to the backup archive. The server disk may be full.', 'vsa-website-migration-tool' ) );
+		}
+
+		return $copied;
 	}
 
 	/**
@@ -267,7 +306,7 @@ class VSA_Writer {
 		}
 
 		$footer = $this->build_entry_header( 'E', 0, '', (int) $total_entries, 0, 0, time() );
-		if ( ! $this->write_all( $footer ) ) {
+		if ( ! $this->write_all( $footer ) || ! fflush( $this->fp ) ) {
 			return new \WP_Error( 'archive_finalize_failed', __( 'Failed to finalize .vsabackup archive.', 'vsa-website-migration-tool' ) );
 		}
 
@@ -299,37 +338,6 @@ class VSA_Writer {
 	}
 
 	/**
-	 * Stream-compute CRC32 (IEEE 802.3 / crc32b) for a large file in constant memory.
-	 *
-	 * @param string $filepath File path.
-	 * @return int|false Unsigned CRC32 integer or false on failure.
-	 */
-	private function compute_file_crc32( $filepath ) {
-		$ctx = hash_init( 'crc32b' );
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		$fp = @fopen( $filepath, 'rb' );
-		if ( ! $fp ) {
-			return false;
-		}
-		while ( ! feof( $fp ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
-			$buf = fread( $fp, self::STREAM_BUFFER );
-			if ( false === $buf ) {
-				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-				fclose( $fp );
-				return false;
-			}
-			if ( '' !== $buf ) {
-				hash_update( $ctx, $buf );
-			}
-		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-		fclose( $fp );
-		$raw = hash_final( $ctx, true );
-		return unpack( 'N', $raw )[1];
-	}
-
-	/**
 	 * Write an entire buffer reliably to the open archive file handle.
 	 *
 	 * @param string $data Bytes to write.
@@ -340,7 +348,7 @@ class VSA_Writer {
 		$written = 0;
 		while ( $written < $len ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-			$n = fwrite( $this->fp, substr( $data, $written ) );
+			$n = @fwrite( $this->fp, 0 === $written ? $data : substr( $data, $written ) );
 			if ( false === $n || 0 === $n ) {
 				return false;
 			}

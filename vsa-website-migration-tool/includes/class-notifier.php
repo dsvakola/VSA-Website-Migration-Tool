@@ -28,7 +28,7 @@ class Notifier {
 	 * @param bool|null           $override_enabled   Optional pre-captured enabled flag.
 	 * @return bool True if wp_mail accepted the message, false otherwise.
 	 */
-	public function send_job_completion_email( array &$job, Job_Manager $job_manager = null, $override_recipient = '', $override_enabled = null ) {
+	public function send_job_completion_email( array &$job, ?Job_Manager $job_manager = null, $override_recipient = '', $override_enabled = null ) {
 		$settings = get_option( 'vsa_wpm_settings', array() );
 		if ( ! is_array( $settings ) ) {
 			$settings = array();

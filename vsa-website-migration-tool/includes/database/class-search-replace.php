@@ -99,7 +99,39 @@ class Search_Replace {
 			}
 		}
 
-		return strtr( $value, $pairs );
+		return self::replace_plain( $value, $pairs );
+	}
+
+	/**
+	 * Replace whole URLs and paths only: "old.com" is left alone inside "old.com.au" or "old.community".
+	 *
+	 * @param string               $value Text.
+	 * @param array<string,string> $pairs Search => replace pairs, longest first.
+	 * @return string
+	 */
+	private static function replace_plain( $value, array $pairs ) {
+		static $cache_key = null;
+		static $pattern   = '';
+
+		$key = implode( "\n", array_keys( $pairs ) );
+		if ( $key !== $cache_key ) {
+			$quoted = array();
+			foreach ( array_keys( $pairs ) as $search ) {
+				$quoted[] = preg_quote( (string) $search, '~' );
+			}
+			$cache_key = $key;
+			$pattern   = '~(?:' . implode( '|', $quoted ) . ')(?![A-Za-z0-9_-]|\.[A-Za-z0-9]|:[0-9])~';
+		}
+
+		$result = preg_replace_callback(
+			$pattern,
+			function ( $m ) use ( $pairs ) {
+				return $pairs[ $m[0] ];
+			},
+			$value
+		);
+
+		return null === $result ? strtr( $value, $pairs ) : $result;
 	}
 
 	/**
@@ -113,7 +145,7 @@ class Search_Replace {
 		if ( strlen( $data ) < 4 ) {
 			return false;
 		}
-		return (bool) preg_match( '/^(?:s|a|O|C):\d+:/', $data );
+		return (bool) preg_match( '/^(?:s|a|O|C|E):\d+:/', $data );
 	}
 
 	/**
@@ -221,6 +253,32 @@ class Search_Replace {
 				}
 				++$offset;
 				return $out . '}';
+
+			case 'E':
+				// PHP 8.1 enum case: holds a class and case name only.
+				if ( ! preg_match( '/\GE:(\d+):"/A', $buf, $m, 0, $offset ) ) {
+					return false;
+				}
+				$token_len = strlen( $m[0] ) + (int) $m[1] + 2;
+				$token     = substr( $buf, $offset, $token_len );
+				if ( substr( $token, -2 ) !== '";' ) {
+					return false;
+				}
+				$offset += $token_len;
+				return $token;
+
+			case 'C':
+				// Custom-serialized object: its private format is unknown, so it is kept unchanged.
+				if ( ! preg_match( '/\GC:\d+:"[^"]*":(\d+):\{/A', $buf, $m, 0, $offset ) ) {
+					return false;
+				}
+				$token_len = strlen( $m[0] ) + (int) $m[1] + 1;
+				$token     = substr( $buf, $offset, $token_len );
+				if ( substr( $token, -1 ) !== '}' ) {
+					return false;
+				}
+				$offset += $token_len;
+				return $token;
 
 			default:
 				return false;

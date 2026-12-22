@@ -45,7 +45,7 @@ class Restore_Runner {
 	 * @param Path_Security|null $path_security Optional Path_Security.
 	 * @param Job_Manager|null   $job_manager   Optional Job_Manager.
 	 */
-	public function __construct( Path_Security $path_security = null, Job_Manager $job_manager = null ) {
+	public function __construct( ?Path_Security $path_security = null, ?Job_Manager $job_manager = null ) {
 		$this->path_security = $path_security ? $path_security : new Path_Security();
 		$this->job_manager   = $job_manager ? $job_manager : new Job_Manager( $this->path_security );
 	}
@@ -82,8 +82,30 @@ class Restore_Runner {
 		$part_file = $uploads_dir . '/' . $upload_id . '.vsabackup.part';
 		$final     = $uploads_dir . '/' . $upload_id . '.vsabackup';
 
-		if ( 0 === $chunk_index && file_exists( $part_file ) ) {
-			wp_delete_file( $part_file );
+		$state_file = $uploads_dir . '/' . $upload_id . '.vsabackup.json';
+		$state      = array(
+			'next'  => 0,
+			'bytes' => 0,
+		);
+		if ( file_exists( $state_file ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			$saved = json_decode( (string) file_get_contents( $state_file ), true );
+			if ( is_array( $saved ) && isset( $saved['next'], $saved['bytes'] ) ) {
+				$state = array_map( 'intval', $saved );
+			}
+		}
+
+		// The browser resends a chunk when it did not receive our answer: accept it without storing it twice.
+		if ( $chunk_index < $state['next'] ) {
+			return array(
+				'upload_id'   => $upload_id,
+				'chunk_index' => $chunk_index,
+				'ready'       => $state['next'] >= $total_chunks && file_exists( $final ),
+				'bytes'       => $state['bytes'],
+			);
+		}
+		if ( $chunk_index > $state['next'] ) {
+			return new \WP_Error( 'chunk_out_of_order', __( 'An earlier part of the upload is missing. Please start the upload again.', 'vsa-website-migration-tool' ), array( 'status' => 409 ) );
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
@@ -93,8 +115,7 @@ class Restore_Runner {
 		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		$in = @fopen( $tmp_name, 'rb' );
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		$out = @fopen( $part_file, 'ab' );
+		$out = Compat::open_at( $part_file, $state['bytes'] );
 
 		if ( ! $in || ! $out ) {
 			if ( $in ) {
@@ -108,11 +129,16 @@ class Restore_Runner {
 			return new \WP_Error( 'chunk_io_failed', __( 'Failed to write uploaded backup chunk.', 'vsa-website-migration-tool' ), array( 'status' => 500 ) );
 		}
 
-		stream_copy_to_stream( $in, $out );
+		$copied = stream_copy_to_stream( $in, $out );
+		$saved  = fflush( $out ) && (int) filesize( $tmp_name ) === (int) $copied;
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		fclose( $in );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		fclose( $out );
+
+		if ( ! $saved ) {
+			return new \WP_Error( 'chunk_io_failed', __( 'Could not save the uploaded part. The server disk may be full.', 'vsa-website-migration-tool' ), array( 'status' => 500 ) );
+		}
 
 		$ready = false;
 		if ( $chunk_index >= ( $total_chunks - 1 ) ) {
@@ -126,11 +152,18 @@ class Restore_Runner {
 			$ready = true;
 		}
 
+		$state['next']   = $chunk_index + 1;
+		$state['bytes'] += (int) $copied;
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		if ( false === @file_put_contents( $state_file, wp_json_encode( $state ), LOCK_EX ) ) {
+			return new \WP_Error( 'chunk_io_failed', __( 'Could not save the uploaded part. The server disk may be full.', 'vsa-website-migration-tool' ), array( 'status' => 500 ) );
+		}
+
 		return array(
 			'upload_id'   => $upload_id,
 			'chunk_index' => $chunk_index,
 			'ready'       => $ready,
-			'bytes'       => $ready ? (int) filesize( $final ) : (int) filesize( $part_file ),
+			'bytes'       => $state['bytes'],
 		);
 	}
 
@@ -141,6 +174,8 @@ class Restore_Runner {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public function start( array $params ) {
+		$this->job_manager->purge_stale();
+
 		$source = isset( $params['source'] ) ? sanitize_key( (string) $params['source'] ) : 'upload';
 		if ( ! in_array( $source, array( 'upload', 'server', 'gdrive' ), true ) ) {
 			return new \WP_Error( 'invalid_source', __( 'Invalid restore source.', 'vsa-website-migration-tool' ), array( 'status' => 400 ) );
@@ -232,6 +267,14 @@ class Restore_Runner {
 			return $temp_dir;
 		}
 
+		if ( 'rollback' === $job['phase'] || $this->job_manager->is_cancel_requested( $job['id'] ) ) {
+			$status  = ! empty( $job['cursor']['stop_status'] ) ? $job['cursor']['stop_status'] : 'cancelled';
+			$message = ! empty( $job['cursor']['stop_message'] ) ? $job['cursor']['stop_message'] : __( 'Cancelled by user.', 'vsa-website-migration-tool' );
+			$this->stop_job( $job, $status, $message );
+			$this->job_manager->release_lock( $lock );
+			return $job;
+		}
+
 		$budget = Compat::get_time_budget();
 		$res    = true;
 
@@ -278,18 +321,13 @@ class Restore_Runner {
 		}
 
 		if ( is_wp_error( $res ) ) {
-			if ( ! empty( $job['cursor']['shadow_prefix'] ) ) {
-				$importer = new DB_Importer();
-				$importer->cleanup_shadow_tables( $job['cursor']['shadow_prefix'] );
-			}
-			delete_option( 'vsa_wpm_maintenance_lock' );
+			$this->stop_job( $job, 'failed', $res->get_error_message() );
+			$this->job_manager->release_lock( $lock );
+			return $job;
+		}
 
-			$job['status']  = 'failed';
-			$job['error']   = $res->get_error_message();
-			$job['message'] = $res->get_error_message();
-			$this->job_manager->add_log( $job, 'Restore error: ' . $res->get_error_message(), 'error' );
-			$this->job_manager->save_job( $job['id'], $job );
-			$this->job_manager->cleanup_job_temp( $job['id'] );
+		if ( 'running' === $job['status'] && $this->job_manager->is_cancel_requested( $job['id'] ) ) {
+			$this->stop_job( $job, 'cancelled', __( 'Cancelled by user.', 'vsa-website-migration-tool' ) );
 			$this->job_manager->release_lock( $lock );
 			return $job;
 		}
@@ -297,6 +335,207 @@ class Restore_Runner {
 		$this->job_manager->save_job( $job['id'], $job );
 		$this->job_manager->release_lock( $lock );
 		return $job;
+	}
+
+	/**
+	 * Cancel a restore and return the site to its earlier state.
+	 *
+	 * @param string $job_id Job ID.
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public function cancel( $job_id ) {
+		$this->job_manager->request_cancel( $job_id );
+		$lock = $this->job_manager->acquire_lock( $job_id );
+		$job  = $this->job_manager->get_job( $job_id );
+		if ( is_wp_error( $job ) || 'running' !== $job['status'] ) {
+			$this->job_manager->release_lock( $lock );
+			return $job;
+		}
+		if ( $lock ) {
+			Compat::prepare_worker_environment();
+			$this->stop_job( $job, 'cancelled', __( 'Cancelled by user.', 'vsa-website-migration-tool' ) );
+			$this->job_manager->release_lock( $lock );
+			return $job;
+		}
+
+		// A step is still running and will clean up as soon as it ends.
+		$job['status']  = 'cancelled';
+		$job['message'] = __( 'Cancelled by user.', 'vsa-website-migration-tool' );
+		return $job;
+	}
+
+	/**
+	 * End a restore early: put replaced files back, drop temporary tables and delete temporary files.
+	 *
+	 * @param array<string,mixed> $job     Job state (by ref).
+	 * @param string              $status  Final status: failed | cancelled.
+	 * @param string              $message Message for the user.
+	 * @return void
+	 */
+	private function stop_job( array &$job, $status, $message ) {
+		// The new database is already live: going back now would mix old files with new data, so finish instead.
+		if ( $this->is_swapped( $job ) ) {
+			$this->finish_job( $job );
+			$this->job_manager->save_job( $job['id'], $job );
+			return;
+		}
+
+		if ( ! empty( $job['cursor']['apply_started'] ) ) {
+			// Save the decision first, so that an interrupted rollback continues instead of the restore.
+			$job['phase']                  = 'rollback';
+			$job['cursor']['stop_status']  = $status;
+			$job['cursor']['stop_message'] = $message;
+			$this->job_manager->save_job( $job['id'], $job );
+
+			$not_restored = $this->rollback_files( (string) $this->job_manager->get_job_temp_dir( $job['id'] ) );
+			if ( $not_restored > 0 ) {
+				$message .= ' ' . sprintf(
+					/* translators: 1: number of files, 2: folder path */
+					_n( '%1$d original file could not be put back; its copy is kept in %2$s.', '%1$d original files could not be put back; their copies are kept in %2$s.', $not_restored, 'vsa-website-migration-tool' ),
+					$not_restored,
+					$this->job_manager->get_job_temp_dir( $job['id'] ) . '/rollback'
+				);
+			} else {
+				$this->job_manager->add_log( $job, 'Your original files were put back.' );
+			}
+		} else {
+			$not_restored = 0;
+		}
+
+		if ( ! empty( $job['cursor']['shadow_prefix'] ) ) {
+			$importer = new DB_Importer();
+			$importer->cleanup_shadow_tables( $job['cursor']['shadow_prefix'] );
+		}
+		delete_option( 'vsa_wpm_maintenance_lock' );
+
+		if ( ! empty( $job['params']['delete_on_finish'] ) && ! empty( $job['params']['archive_path'] ) && file_exists( $job['params']['archive_path'] ) ) {
+			wp_delete_file( $job['params']['archive_path'] );
+		}
+
+		$job['status']  = $status;
+		$job['message'] = $message;
+		if ( 'failed' === $status ) {
+			$job['error'] = $message;
+		}
+		$this->job_manager->add_log( $job, $message, 'failed' === $status ? 'error' : 'warning' );
+		$this->job_manager->save_job( $job['id'], $job );
+		if ( 0 === $not_restored ) {
+			$this->job_manager->cleanup_job_temp( $job['id'] );
+		}
+	}
+
+	/**
+	 * Put back every file that this restore replaced and remove every file that it added.
+	 *
+	 * @param string $temp_dir Job temp directory.
+	 * @return int Number of files that could not be put back.
+	 */
+	private function rollback_files( $temp_dir ) {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		$fp = @fopen( $temp_dir . '/apply.idx', 'rb' );
+		if ( ! $fp ) {
+			return 0;
+		}
+
+		$filesystem = $this->get_filesystem();
+		$relocated  = Compat::get_relocated_dirs();
+		$failed     = 0;
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fgets
+		while ( false !== ( $line = fgets( $fp ) ) ) {
+			$rel = trim( $line );
+			if ( '' === $rel ) {
+				continue;
+			}
+			$staged = $temp_dir . '/extracted/' . $rel;
+			$old    = $temp_dir . '/rollback/' . $rel;
+			$dest   = $this->get_live_path( $rel, $relocated );
+			if ( is_wp_error( $dest ) ) {
+				continue;
+			}
+			if ( file_exists( $old ) ) {
+				if ( ! $this->move_file( $filesystem, $old, $dest ) ) {
+					++$failed;
+				}
+			} elseif ( ! file_exists( $staged ) && is_file( $dest ) ) {
+				wp_delete_file( $dest );
+			}
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		fclose( $fp );
+
+		return $failed;
+	}
+
+	/**
+	 * Load the direct filesystem class.
+	 *
+	 * @return \WP_Filesystem_Direct
+	 */
+	private function get_filesystem() {
+		if ( ! class_exists( '\\WP_Filesystem_Direct' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+		}
+		return new \WP_Filesystem_Direct( null );
+	}
+
+	/**
+	 * Real location on this site of a file from the archive.
+	 *
+	 * @param string                                   $rel       Path relative to wp-content.
+	 * @param array<int,array{abs:string,name:string}> $relocated Folders located outside wp-content.
+	 * @return string|\WP_Error
+	 */
+	private function get_live_path( $rel, array $relocated ) {
+		$mapped = Compat::map_content_path( $rel, $relocated );
+		return $this->path_security->safe_join( $mapped[0], $mapped[1] );
+	}
+
+	/**
+	 * Move a file, falling back to a verified copy when both folders are on different disks.
+	 *
+	 * @param \WP_Filesystem_Direct $filesystem Filesystem object.
+	 * @param string                $src        Source file.
+	 * @param string                $dest       Destination file (replaced if present).
+	 * @return bool
+	 */
+	private function move_file( $filesystem, $src, $dest ) {
+		$parent = dirname( $dest );
+		if ( ! is_dir( $parent ) && ! wp_mkdir_p( $parent ) ) {
+			return false;
+		}
+		if ( is_dir( $dest ) ) {
+			return false;
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
+		if ( @rename( $src, $dest ) ) {
+			return true;
+		}
+		$size = (int) filesize( $src );
+		if ( ! $filesystem->copy( $src, $dest, true ) ) {
+			return false;
+		}
+		clearstatcache( true, $dest );
+		if ( (int) filesize( $dest ) !== $size ) {
+			return false;
+		}
+		wp_delete_file( $src );
+		return true;
+	}
+
+	/**
+	 * Whether the restored tables have already replaced the live ones.
+	 *
+	 * @param array<string,mixed> $job Job state.
+	 * @return bool
+	 */
+	private function is_swapped( array $job ) {
+		if ( empty( $job['cursor']['swap_started'] ) ) {
+			return false;
+		}
+		$importer = new DB_Importer();
+		return ! $importer->has_tables( $job['cursor']['shadow_prefix'] );
 	}
 
 	/**
@@ -392,6 +631,7 @@ class Restore_Runner {
 			'offset'        => VSA_Reader::FILE_HEADER_SIZE,
 			'entries_total' => max( 1, (int) $manifest['_archive_entries'] ),
 			'entries_done'  => 0,
+			'idx_size'      => 0,
 		);
 		$job['stats']['files_total']    = isset( $manifest['files_total'] ) ? (int) $manifest['files_total'] : 0;
 
@@ -433,8 +673,7 @@ class Restore_Runner {
 		}
 
 		// Maintain a list of extracted wp-content files for chunked apply_files phase.
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		$list_fp = @fopen( $temp_dir . '/apply.idx', 'ab' );
+		$list_fp = Compat::open_at( $temp_dir . '/apply.idx', (int) $cursor['idx_size'] );
 		if ( ! $list_fp ) {
 			$reader->close();
 			return new \WP_Error( 'apply_idx_failed', __( 'Could not open extraction index file.', 'vsa-website-migration-tool' ) );
@@ -486,7 +725,12 @@ class Restore_Runner {
 							return $res;
 						}
 						// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-						fwrite( $list_fp, $rel . "\n" );
+						if ( strlen( $rel ) + 1 !== @fwrite( $list_fp, $rel . "\n" ) ) {
+							// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+							fclose( $list_fp );
+							$reader->close();
+							return new \WP_Error( 'apply_idx_failed', __( 'Could not write the extraction index. The server disk may be full.', 'vsa-website-migration-tool' ) );
+						}
 					}
 				}
 			}
@@ -495,6 +739,7 @@ class Restore_Runner {
 			++$cursor['entries_done'];
 		}
 
+		$cursor['idx_size'] = (int) ftell( $list_fp );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		fclose( $list_fp );
 		$reader->close();
@@ -509,9 +754,9 @@ class Restore_Runner {
 		);
 
 		if ( $done ) {
-			$job['cursor']['apply'] = array( 'offset' => 0 );
-			$job['phase']           = 'apply_files';
-			$job['message']         = __( 'Applying extracted files to wp-content...', 'vsa-website-migration-tool' );
+			$job['cursor']['db_import'] = array();
+			$job['phase']               = 'db_import';
+			$job['message']             = __( 'Importing database into shadow tables...', 'vsa-website-migration-tool' );
 			$this->job_manager->add_log( $job, 'Archive extracted and CRC32 verified.' );
 		}
 
@@ -519,100 +764,7 @@ class Restore_Runner {
 	}
 
 	/**
-	 * Phase 3: Move staged wp-content files into live wp-content directory in time-boxed batches.
-	 *
-	 * @param array<string,mixed> $job      Job state (by ref).
-	 * @param string              $temp_dir Job temp directory.
-	 * @param int                 $budget   Time budget in seconds.
-	 * @return true|\WP_Error
-	 */
-	private function phase_apply_files( array &$job, $temp_dir, $budget ) {
-		$start    = microtime( true );
-		$idx_file = $temp_dir . '/apply.idx';
-		$stage    = $temp_dir . '/extracted';
-
-		if ( ! function_exists( 'WP_Filesystem' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/file.php';
-		}
-		if ( ! class_exists( '\\WP_Filesystem_Direct' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
-			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
-		}
-		$wp_filesystem = new \WP_Filesystem_Direct( null );
-		$live          = untrailingslashit( Compat::normalize_path( $wp_filesystem->wp_content_dir() ) );
-
-		if ( ! file_exists( $idx_file ) ) {
-			$job['phase']   = 'db_import';
-			$job['message'] = __( 'Importing database into shadow tables...', 'vsa-website-migration-tool' );
-			return true;
-		}
-
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		$fp = @fopen( $idx_file, 'rb' );
-		if ( ! $fp ) {
-			return new \WP_Error( 'apply_idx_open_failed', __( 'Could not read extracted files list.', 'vsa-website-migration-tool' ) );
-		}
-
-		$cursor = &$job['cursor']['apply'];
-		fseek( $fp, (int) $cursor['offset'] );
-
-		while ( ! feof( $fp ) ) {
-			if ( ( microtime( true ) - $start ) >= $budget || Compat::is_memory_low() ) {
-				break;
-			}
-
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fgets
-			$rel = fgets( $fp );
-			if ( false === $rel ) {
-				break;
-			}
-			$cursor['offset'] = ftell( $fp );
-			$rel              = trim( $rel );
-			if ( '' === $rel ) {
-				continue;
-			}
-
-			$src  = $this->path_security->safe_join( $stage, $rel );
-			$dest = $this->path_security->safe_join( $live, $rel );
-			if ( is_wp_error( $src ) || is_wp_error( $dest ) || ! file_exists( $src ) ) {
-				continue;
-			}
-
-			$parent = dirname( $dest );
-			if ( ! is_dir( $parent ) ) {
-				wp_mkdir_p( $parent );
-			}
-
-			if ( file_exists( $dest ) ) {
-				wp_delete_file( $dest );
-			}
-
-			if ( ! $wp_filesystem->move( $src, $dest, true ) ) {
-				// Fallback copy if staging and destination sit on different filesystems.
-				$wp_filesystem->copy( $src, $dest, true );
-				wp_delete_file( $src );
-			}
-		}
-
-		$eof = feof( $fp );
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-		fclose( $fp );
-
-		$total_bytes     = max( 1, (int) filesize( $idx_file ) );
-		$job['progress'] = min( 65, 50 + (int) round( ( $cursor['offset'] / $total_bytes ) * 15 ) );
-
-		if ( $eof ) {
-			$job['cursor']['db_import'] = array();
-			$job['phase']               = 'db_import';
-			$job['message']             = __( 'Importing database into shadow tables...', 'vsa-website-migration-tool' );
-			$this->job_manager->add_log( $job, 'Applied wp-content files.' );
-		}
-
-		return true;
-	}
-
-	/**
-	 * Phase 4: Import database.sql into shadow-prefixed tables.
+	 * Phase 3: Import database.sql into shadow-prefixed tables.
 	 *
 	 * @param array<string,mixed> $job      Job state (by ref).
 	 * @param string              $temp_dir Job temp directory.
@@ -632,7 +784,7 @@ class Restore_Runner {
 		}
 
 		$ratio           = $res['bytes_total'] > 0 ? ( $res['bytes_done'] / $res['bytes_total'] ) : 1;
-		$job['progress'] = min( 82, 65 + (int) round( $ratio * 17 ) );
+		$job['progress'] = min( 70, 50 + (int) round( $ratio * 20 ) );
 		$job['message']  = sprintf(
 			/* translators: 1: imported bytes, 2: total SQL bytes */
 			__( 'Importing database (%1$s / %2$s)...', 'vsa-website-migration-tool' ),
@@ -641,7 +793,6 @@ class Restore_Runner {
 		);
 
 		if ( $res['done'] ) {
-			wp_delete_file( $sql_file );
 			$job['cursor']['sr'] = array();
 			$job['phase']        = 'search_replace';
 			$job['message']      = __( 'Updating URLs and paths (serialized-safe search & replace)...', 'vsa-website-migration-tool' );
@@ -652,11 +803,11 @@ class Restore_Runner {
 	}
 
 	/**
-	 * Phase 5: Serialized-safe & JSON-safe Search & Replace across shadow tables.
+	 * Phase 4: Serialized-safe & JSON-safe Search & Replace across shadow tables.
 	 *
 	 * @param array<string,mixed> $job    Job state (by ref).
 	 * @param int                 $budget Time budget in seconds.
-	 * @return true
+	 * @return true|\WP_Error
 	 */
 	private function phase_search_replace( array &$job, $budget ) {
 		$manifest = $job['cursor']['manifest'];
@@ -666,15 +817,18 @@ class Restore_Runner {
 			'home'           => $new_urls['home'],
 			'content_url'    => $new_urls['content_url'],
 			'abspath'        => untrailingslashit( Compat::normalize_path( ABSPATH ) ),
-			'wp_content_dir' => untrailingslashit( Compat::normalize_path( WP_CONTENT_DIR ) ),
+			'wp_content_dir' => Compat::get_content_dir(),
 		);
 
 		$pairs    = Search_Replace::build_replacement_map( $manifest, $new_meta );
 		$importer = new DB_Importer();
 		$res      = $importer->search_replace_slice( $job['cursor']['shadow_prefix'], $pairs, $job['cursor']['sr'], $budget );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
 
 		$total           = max( 1, (int) $res['tables_total'] );
-		$job['progress'] = min( 95, 82 + (int) round( ( $res['tables_done'] / $total ) * 13 ) );
+		$job['progress'] = min( 82, 70 + (int) round( ( $res['tables_done'] / $total ) * 12 ) );
 		$job['message']  = sprintf(
 			/* translators: 1: processed tables, 2: total tables */
 			__( 'Updating site URLs (%1$d / %2$d tables)...', 'vsa-website-migration-tool' ),
@@ -683,9 +837,105 @@ class Restore_Runner {
 		);
 
 		if ( $res['done'] ) {
+			$job['phase']   = 'apply_files';
+			$job['message'] = __( 'Applying extracted files to wp-content...', 'vsa-website-migration-tool' );
+			$this->job_manager->add_log( $job, 'Search & replace completed.' );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Phase 5: Move staged files into the live site, keeping every replaced original for a rollback.
+	 *
+	 * Runs only after the database has been imported and prepared completely.
+	 *
+	 * @param array<string,mixed> $job      Job state (by ref).
+	 * @param string              $temp_dir Job temp directory.
+	 * @param int                 $budget   Time budget in seconds.
+	 * @return true|\WP_Error
+	 */
+	private function phase_apply_files( array &$job, $temp_dir, $budget ) {
+		$start    = microtime( true );
+		$idx_file = $temp_dir . '/apply.idx';
+
+		if ( empty( $job['cursor']['apply_started'] ) ) {
+			$job['cursor']['apply_started'] = true;
+			$job['cursor']['apply']         = array( 'offset' => 0 );
+			$saved                          = $this->job_manager->save_job( $job['id'], $job );
+			if ( is_wp_error( $saved ) ) {
+				return $saved;
+			}
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		$fp = @fopen( $idx_file, 'rb' );
+		if ( ! $fp ) {
+			return new \WP_Error( 'apply_idx_open_failed', __( 'Could not read extracted files list.', 'vsa-website-migration-tool' ) );
+		}
+
+		$filesystem = $this->get_filesystem();
+		$relocated  = Compat::get_relocated_dirs();
+		$cursor     = &$job['cursor']['apply'];
+		$failed     = '';
+		fseek( $fp, (int) $cursor['offset'] );
+
+		while ( ! feof( $fp ) ) {
+			if ( ( microtime( true ) - $start ) >= $budget || Compat::is_memory_low() ) {
+				break;
+			}
+
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fgets
+			$rel = fgets( $fp );
+			if ( false === $rel ) {
+				break;
+			}
+			$next_offset = ftell( $fp );
+			$rel         = trim( $rel );
+			$src         = $temp_dir . '/extracted/' . $rel;
+			$old         = $temp_dir . '/rollback/' . $rel;
+
+			// A missing staged file was already moved by a step that was interrupted.
+			if ( '' !== $rel && file_exists( $src ) ) {
+				$dest = $this->get_live_path( $rel, $relocated );
+				if ( is_wp_error( $dest ) || is_dir( $dest ) ) {
+					$failed = $rel;
+					break;
+				}
+				if ( file_exists( $dest ) && ! file_exists( $old ) && ! $this->move_file( $filesystem, $dest, $old ) ) {
+					$failed = $rel;
+					break;
+				}
+				if ( ! $this->move_file( $filesystem, $src, $dest ) ) {
+					$failed = $rel;
+					break;
+				}
+			}
+			$cursor['offset'] = $next_offset;
+		}
+
+		$eof = feof( $fp );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		fclose( $fp );
+
+		if ( '' !== $failed ) {
+			return new \WP_Error(
+				'apply_file_failed',
+				sprintf(
+					/* translators: %s: file path relative to wp-content */
+					__( 'Could not replace the file %s. Check folder permissions and free disk space.', 'vsa-website-migration-tool' ),
+					$failed
+				)
+			);
+		}
+
+		$total_bytes     = max( 1, (int) filesize( $idx_file ) );
+		$job['progress'] = min( 95, 82 + (int) round( ( $cursor['offset'] / $total_bytes ) * 13 ) );
+
+		if ( $eof ) {
 			$job['phase']   = 'atomic_swap';
 			$job['message'] = __( 'Finalizing atomic database swap...', 'vsa-website-migration-tool' );
-			$this->job_manager->add_log( $job, 'Search & replace completed.' );
+			$this->job_manager->add_log( $job, 'Applied wp-content files.' );
 		}
 
 		return true;
@@ -698,13 +948,38 @@ class Restore_Runner {
 	 * @return true|\WP_Error
 	 */
 	private function phase_atomic_swap( array &$job ) {
-		$importer   = new DB_Importer();
-		$old_prefix = isset( $job['cursor']['manifest']['table_prefix'] ) ? (string) $job['cursor']['manifest']['table_prefix'] : '';
-		$swapped    = $importer->atomic_swap( $job['cursor']['shadow_prefix'], $old_prefix );
+		if ( ! $this->is_swapped( $job ) ) {
+			$job['cursor']['swap_started'] = true;
+			$saved                         = $this->job_manager->save_job( $job['id'], $job );
+			if ( is_wp_error( $saved ) ) {
+				return $saved;
+			}
 
-		if ( is_wp_error( $swapped ) ) {
-			return $swapped;
+			$importer   = new DB_Importer();
+			$old_prefix = isset( $job['cursor']['manifest']['table_prefix'] ) ? (string) $job['cursor']['manifest']['table_prefix'] : '';
+			$swapped    = $importer->atomic_swap( $job['cursor']['shadow_prefix'], $old_prefix );
+			if ( is_wp_error( $swapped ) ) {
+				return $swapped;
+			}
 		}
+
+		$this->finish_job( $job );
+		return true;
+	}
+
+	/**
+	 * Clean up after a successful swap and report completion.
+	 *
+	 * @param array<string,mixed> $job Job state (by ref).
+	 * @return void
+	 */
+	private function finish_job( array &$job ) {
+		$importer = new DB_Importer();
+		$importer->cleanup_shadow_tables( $importer->get_old_prefix( $job['cursor']['shadow_prefix'] ) );
+		delete_option( 'vsa_wpm_maintenance_lock' );
+
+		// The restored database brought the source site's cron list; follow this site's own schedule setting.
+		( new Scheduler() )->sync_wp_cron( (array) get_option( 'vsa_wpm_settings', array() ) );
 
 		if ( ! empty( $job['params']['delete_on_finish'] ) && ! empty( $job['params']['archive_path'] ) ) {
 			wp_delete_file( $job['params']['archive_path'] );
@@ -723,8 +998,6 @@ class Restore_Runner {
 		$override_enabled   = isset( $job['params']['notify_enabled'] ) ? ! empty( $job['params']['notify_enabled'] ) : null;
 		$notifier           = new Notifier();
 		$notifier->send_job_completion_email( $job, $this->job_manager, $override_recipient, $override_enabled );
-
-		return true;
 	}
 
 	/**
@@ -737,7 +1010,8 @@ class Restore_Runner {
 		$plugin_dir = 'plugins/' . dirname( VSA_WPM_BASENAME );
 		if (
 			strpos( $rel, $plugin_dir . '/' ) === 0 ||
-			strpos( $rel, 'uploads/' . Path_Security::DEFAULT_DIR_NAME . '/' ) === 0
+			strpos( $rel, 'uploads/' . Path_Security::BASE_DIR_NAME . '/' ) === 0 ||
+			strpos( $rel, 'uploads/' . Path_Security::LEGACY_DIR_NAME . '/' ) === 0
 		) {
 			return true;
 		}

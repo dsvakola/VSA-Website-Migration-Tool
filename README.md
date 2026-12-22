@@ -20,7 +20,7 @@
 * Packages your **entire WordPress database** and **`wp-content`** (themes, plugins, uploads, languages, mu-plugins) into a **single `.vsabackup` archive**.
 * **Two Backup Destinations:**
   1. **Direct Browser Download:** Streamed `Range`-capable download (`admin-post.php`) with low memory footprint.
-  2. **Store on Server (Custom Path Selection):** Save to the default protected folder (`wp-content/uploads/vsa-website-migration-tool-backups/`) or any validated custom server directory—automatically secured with `.htaccess`, `web.config`, and `index.php`.
+  2. **Store on Server (Custom Path Selection):** Save to the default protected folder (a long, randomly named folder inside `wp-content/uploads/vsa-website-migration-tool/`) or your own sub-folder of `uploads` or `wp-content`—secured with random file names, `.htaccess`, `web.config`, and `index.php`.
 * **Flexible Exclusions:** Optional `zlib` compression, cache directory exclusions, inactive themes/plugins exclusions, custom path exclusions, and per-table database exclusions.
 
 ### 2. Google Drive Backup & Auto-Backup

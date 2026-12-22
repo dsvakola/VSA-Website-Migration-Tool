@@ -23,6 +23,7 @@ class Scheduler {
 
 	const CRON_HOOK        = 'vsa_wpm_scheduled_gdrive_backup';
 	const SLICE_HOOK       = 'vsa_wpm_continue_scheduled_backup';
+	const CLEANUP_HOOK     = 'vsa_wpm_cleanup';
 	const ACTIVE_JOB_OPT   = 'vsa_wpm_cron_active_job';
 	const LAST_CRON_RUN    = 'vsa_wpm_cron_last_run';
 
@@ -35,6 +36,16 @@ class Scheduler {
 		add_filter( 'cron_schedules', array( $this, 'add_weekly_schedule' ) );
 		add_action( self::CRON_HOOK, array( $this, 'handle_scheduled_event' ) );
 		add_action( self::SLICE_HOOK, array( $this, 'handle_continue_slice' ) );
+		add_action( self::CLEANUP_HOOK, array( $this, 'handle_cleanup' ) );
+	}
+
+	/**
+	 * Delete expired downloads, unused uploads and old job files.
+	 *
+	 * @return void
+	 */
+	public function handle_cleanup() {
+		( new Job_Manager() )->purge_stale();
 	}
 
 	/**

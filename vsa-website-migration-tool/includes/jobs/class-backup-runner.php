@@ -44,7 +44,7 @@ class Backup_Runner {
 	 * @param Path_Security|null $path_security Optional Path_Security.
 	 * @param Job_Manager|null   $job_manager   Optional Job_Manager.
 	 */
-	public function __construct( Path_Security $path_security = null, Job_Manager $job_manager = null ) {
+	public function __construct( ?Path_Security $path_security = null, ?Job_Manager $job_manager = null ) {
 		$this->path_security = $path_security ? $path_security : new Path_Security();
 		$this->job_manager   = $job_manager ? $job_manager : new Job_Manager( $this->path_security );
 	}
@@ -56,6 +56,8 @@ class Backup_Runner {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public function start( array $params ) {
+		$this->job_manager->purge_stale();
+
 		$settings    = get_option( 'vsa_wpm_settings', array() );
 		$mode        = isset( $params['mode'] ) ? sanitize_key( (string) $params['mode'] ) : 'file';
 		$destination = isset( $params['destination'] ) ? sanitize_key( (string) $params['destination'] ) : 'download';
@@ -93,7 +95,7 @@ class Backup_Runner {
 
 		$host = wp_parse_url( home_url(), PHP_URL_HOST );
 		$host = $host ? preg_replace( '/[^a-zA-Z0-9\-]/', '-', (string) $host ) : 'wordpress';
-		$name = sanitize_file_name( $host . '-' . gmdate( 'Ymd-His' ) . '-' . wp_generate_password( 4, false, false ) ) . '.vsabackup';
+		$name = sanitize_file_name( $host . '-' . gmdate( 'Ymd-His' ) . '-' . Compat::random_token( 32 ) ) . '.vsabackup';
 
 		$job_params = array(
 			'mode'                     => $mode,
@@ -159,6 +161,12 @@ class Backup_Runner {
 			return $temp_dir;
 		}
 
+		if ( $this->job_manager->is_cancel_requested( $job['id'] ) ) {
+			$this->stop_job( $job, 'cancelled', __( 'Cancelled by user.', 'vsa-website-migration-tool' ) );
+			$this->job_manager->release_lock( $lock );
+			return $job;
+		}
+
 		$budget = Compat::get_time_budget();
 		$result = true;
 
@@ -189,13 +197,13 @@ class Backup_Runner {
 		}
 
 		if ( is_wp_error( $result ) ) {
-			$job['status']  = 'failed';
-			$job['error']   = $result->get_error_message();
-			$job['message'] = $result->get_error_message();
-			$this->job_manager->add_log( $job, 'Error: ' . $result->get_error_message(), 'error' );
-			$this->job_manager->save_job( $job['id'], $job );
-			$this->job_manager->cleanup_job_temp( $job['id'] );
-			delete_transient( 'vsa_wpm_active_backup_lock' );
+			$this->stop_job( $job, 'failed', $result->get_error_message() );
+			$this->job_manager->release_lock( $lock );
+			return $job;
+		}
+
+		if ( 'running' === $job['status'] && $this->job_manager->is_cancel_requested( $job['id'] ) ) {
+			$this->stop_job( $job, 'cancelled', __( 'Cancelled by user.', 'vsa-website-migration-tool' ) );
 			$this->job_manager->release_lock( $lock );
 			return $job;
 		}
@@ -203,6 +211,56 @@ class Backup_Runner {
 		$this->job_manager->save_job( $job['id'], $job );
 		$this->job_manager->release_lock( $lock );
 		return $job;
+	}
+
+	/**
+	 * Cancel a job and remove everything it has written so far.
+	 *
+	 * @param string $job_id Job ID.
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public function cancel( $job_id ) {
+		$this->job_manager->request_cancel( $job_id );
+		$lock = $this->job_manager->acquire_lock( $job_id );
+		$job  = $this->job_manager->get_job( $job_id );
+		if ( is_wp_error( $job ) || 'running' !== $job['status'] ) {
+			$this->job_manager->release_lock( $lock );
+			return $job;
+		}
+		if ( $lock ) {
+			$this->stop_job( $job, 'cancelled', __( 'Cancelled by user.', 'vsa-website-migration-tool' ) );
+			$this->job_manager->release_lock( $lock );
+			return $job;
+		}
+
+		// A step is still running and will clean up as soon as it ends.
+		$job['status']  = 'cancelled';
+		$job['message'] = __( 'Cancelled by user.', 'vsa-website-migration-tool' );
+		return $job;
+	}
+
+	/**
+	 * End a job early: delete its partial archive and temporary files, then save the final state.
+	 *
+	 * @param array<string,mixed> $job     Job state (by ref).
+	 * @param string              $status  Final status: failed | cancelled.
+	 * @param string              $message Message for the user.
+	 * @return void
+	 */
+	private function stop_job( array &$job, $status, $message ) {
+		$job['status']  = $status;
+		$job['message'] = $message;
+		if ( 'failed' === $status ) {
+			$job['error'] = $message;
+		}
+		$this->job_manager->add_log( $job, $message, 'failed' === $status ? 'error' : 'warning' );
+
+		if ( ! empty( $job['params']['archive_path'] ) && file_exists( $job['params']['archive_path'] ) ) {
+			wp_delete_file( $job['params']['archive_path'] );
+		}
+		$this->job_manager->save_job( $job['id'], $job );
+		$this->job_manager->cleanup_job_temp( $job['id'] );
+		delete_transient( 'vsa_wpm_active_backup_lock' );
 	}
 
 	/**
@@ -264,6 +322,9 @@ class Backup_Runner {
 		$index_file = $temp_dir . '/files.idx';
 		$scanner    = new File_Scanner( $this->path_security );
 		$res        = $scanner->scan_slice( $index_file, $job['cursor']['scan'], $job['params'], $budget );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
 
 		$job['stats']['files_total'] = $res['files_found'];
 		$job['progress']             = $res['done'] ? 35 : 28;
@@ -318,7 +379,7 @@ class Backup_Runner {
 			'home'           => $urls['home'],
 			'content_url'    => $urls['content_url'],
 			'abspath'        => untrailingslashit( Compat::normalize_path( ABSPATH ) ),
-			'wp_content_dir' => untrailingslashit( Compat::normalize_path( WP_CONTENT_DIR ) ),
+			'wp_content_dir' => Compat::get_content_dir(),
 			'created_at'     => gmdate( 'c' ),
 			'files_total'    => (int) $job['stats']['files_total'],
 		);
@@ -334,11 +395,11 @@ class Backup_Runner {
 			return $d_res;
 		}
 
-		// Delete intermediate database.sql immediately to save disk space.
-		wp_delete_file( $sql_file );
+		$archive_size = $writer->get_size();
 		$writer->close();
 
 		$job['cursor']['archive'] = array(
+			'size'          => $archive_size,
 			'idx_offset'    => 0,
 			'entries_count' => 2,
 		);
@@ -362,8 +423,13 @@ class Backup_Runner {
 		$index_file = $temp_dir . '/files.idx';
 		$cursor     = &$job['cursor']['archive'];
 
+		// The dump is safely inside the archive now, so free its disk space.
+		if ( file_exists( $temp_dir . '/database.sql' ) ) {
+			wp_delete_file( $temp_dir . '/database.sql' );
+		}
+
 		$writer = new VSA_Writer( $job['params']['archive_path'], ! empty( $job['params']['compression'] ) );
-		$opened = $writer->open_for_append();
+		$opened = $writer->open_for_append( (int) $cursor['size'] );
 		if ( is_wp_error( $opened ) ) {
 			return $opened;
 		}
@@ -398,15 +464,21 @@ class Backup_Runner {
 				continue;
 			}
 
-			if ( is_readable( $item['abs'] ) && is_file( $item['abs'] ) ) {
-				$written = $writer->add_file( 'F', $item['abs'], $item['rel'] );
-				if ( is_wp_error( $written ) ) {
-					// Log unreadable transient file as warning rather than aborting entire backup.
-					$this->job_manager->add_log( $job, 'Skipped file: ' . $item['rel'] . ' (' . $written->get_error_message() . ')', 'warning' );
-				} else {
-					++$cursor['entries_count'];
-					$job['stats']['bytes_processed'] += (int) $item['sz'];
-				}
+			$entry_start = $writer->get_size();
+			$written     = $writer->add_file( 'F', $item['abs'], $item['rel'] );
+			if ( ! is_wp_error( $written ) ) {
+				++$cursor['entries_count'];
+				$job['stats']['bytes_processed'] += (int) $item['sz'];
+			} elseif ( VSA_Writer::is_source_error( $written ) && $writer->truncate( $entry_start ) ) {
+				// The file vanished or cannot be read: leave it out completely and say so.
+				$job['stats']['files_skipped'] = isset( $job['stats']['files_skipped'] ) ? $job['stats']['files_skipped'] + 1 : 1;
+				$this->job_manager->add_log( $job, 'Skipped file: ' . $item['rel'] . ' (' . $written->get_error_message() . ')', 'warning' );
+			} else {
+				// Anything else means the archive itself could not be written.
+				$writer->close();
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+				fclose( $fp );
+				return $written;
 			}
 			++$job['stats']['files_done'];
 		}
@@ -442,6 +514,7 @@ class Backup_Runner {
 				$job['message'] = __( 'Finalizing backup...', 'vsa-website-migration-tool' );
 			}
 		} else {
+			$cursor['size'] = $writer->get_size();
 			$writer->close();
 		}
 
@@ -529,17 +602,9 @@ class Backup_Runner {
 
 		if ( 'download' === $destination && file_exists( $archive_path ) ) {
 			$job['result']['file_size']    = (int) filesize( $archive_path );
-			$job['result']['download_url'] = wp_nonce_url(
-				add_query_arg(
-					array(
-						'action' => 'vsa_wpm_download',
-						'file'   => rawurlencode( $archive_name ),
-						'job_id' => rawurlencode( $job['id'] ),
-					),
-					admin_url( 'admin-post.php' )
-				),
-				'vsa_wpm_download_' . $archive_name
-			);
+			$job['result']['download_url'] = \VSA\WPM\Api\Endpoints::get_download_url( $archive_name, $job['id'] );
+			$this->job_manager->add_log( $job, 'The download stays available for 24 hours and is then deleted from the server.' );
+			wp_schedule_single_event( time() + DAY_IN_SECONDS + HOUR_IN_SECONDS, Scheduler::CLEANUP_HOOK );
 		}
 
 		$job['result']['archive_name'] = $archive_name;
@@ -548,6 +613,13 @@ class Backup_Runner {
 		$job['phase']                  = 'completed';
 		$job['progress']               = 100;
 		$job['message']                = __( 'Backup completed successfully!', 'vsa-website-migration-tool' );
+		if ( ! empty( $job['stats']['files_skipped'] ) ) {
+			$job['message'] = sprintf(
+				/* translators: %d: number of files that could not be read */
+				_n( 'Backup completed, but %d file could not be read and was left out. See the log.', 'Backup completed, but %d files could not be read and were left out. See the log.', (int) $job['stats']['files_skipped'], 'vsa-website-migration-tool' ),
+				(int) $job['stats']['files_skipped']
+			);
+		}
 
 		$this->job_manager->add_log( $job, 'Backup job completed.' );
 
