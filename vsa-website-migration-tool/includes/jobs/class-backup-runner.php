@@ -56,6 +56,9 @@ class Backup_Runner {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public function start( array $params ) {
+		if ( ! $this->path_security->ensure_default_directories() ) {
+			return $this->path_security->unprotected_dir_error();
+		}
 		$this->job_manager->purge_stale();
 
 		$settings    = get_option( 'vsa_wpm_settings', array() );
@@ -90,7 +93,6 @@ class Backup_Runner {
 			$target_dir = $validated['path'];
 		} elseif ( 'download' === $destination || 'gdrive' === $destination ) {
 			$target_dir = $this->path_security->get_work_dir() . '/downloads';
-			$this->path_security->ensure_directory_protected( $target_dir );
 		}
 
 		$host = wp_parse_url( home_url(), PHP_URL_HOST );
@@ -380,6 +382,11 @@ class Backup_Runner {
 	 */
 	private function phase_archive_init( array &$job, $temp_dir ) {
 		global $wp_version, $wpdb;
+
+		// Write the archive only into a folder of this plugin that refuses direct access.
+		if ( ! $this->path_security->protect_storage_dir( $job['params']['target_dir'] ) ) {
+			return $this->path_security->unprotected_dir_error();
+		}
 
 		$archive_path = $job['params']['archive_path'];
 		$writer       = new VSA_Writer( $archive_path, ! empty( $job['params']['compression'] ) );

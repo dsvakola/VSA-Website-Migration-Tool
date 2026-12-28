@@ -10,7 +10,7 @@
 * **Website:** https://vsa.edu.in/
 * **Support Email:** softinquiry@vsa.edu.in
 * **License:** GNU General Public License v3.0 or later (`GPLv3 or later`)
-* **Requires:** WordPress 5.8+, PHP 7.4+ (tested on PHP 8.2 & WordPress 7.2)
+* **Requires:** WordPress 6.2+, PHP 7.4+ (tested on PHP 8.3 & WordPress 7.2)
 
 ---
 
@@ -20,7 +20,7 @@
 * Packages your **entire WordPress database** and **`wp-content`** (themes, plugins, uploads, languages, mu-plugins) into a **single `.vsabackup` archive**.
 * **Two Backup Destinations:**
   1. **Direct Browser Download:** Streamed `Range`-capable download (`admin-post.php`) with low memory footprint.
-  2. **Store on Server (Custom Path Selection):** Save to the default protected folder (a long, randomly named folder inside `wp-content/uploads/vsa-website-migration-tool/`) or your own sub-folder of `uploads` or `wp-content`—secured with random file names, `.htaccess`, `web.config`, and `index.php`.
+  2. **Store on Server (Custom Path Selection):** Save to the default protected folder (a long, randomly named folder inside `wp-content/uploads/vsa-website-migration-tool/`) or another folder of your choice inside `uploads` or `wp-content`. Backups always stay in the plugin's own folder, secured with random folder and file names, `.htaccess`, `web.config`, and `index.php`.
 * **Flexible Exclusions:** Optional `zlib` compression, cache directory exclusions, inactive themes/plugins exclusions, custom path exclusions, and per-table database exclusions.
 
 ### 2. Google Drive Backup & Auto-Backup
@@ -35,7 +35,7 @@
 * **Atomic Shadow-Prefix Restore Engine:**
   * Verifies `.vsabackup` magic header (`VSABAK01`), EOF marker, CRC32 entry checksums, and available disk space before touching the live site.
   * Extracts and applies `wp-content` files safely without overwriting the active `vsa-website-migration-tool` plugin or local backup storage.
-  * Imports SQL into temporary shadow tables (`vsatmp_<id>_*`), automatically splitting large multi-row `INSERT`s to respect strict `max_allowed_packet` limits (even `1 MB`).
+  * Checks every SQL statement of the backup and rebuilds it with `$wpdb->prepare()` for temporary shadow tables (`vsatmp_<id>_*`), in batches that respect strict `max_allowed_packet` limits (even `1 MB`).
   * Normalizes MySQL 8+ collations (`utf8mb4_0900_*`) when migrating onto MariaDB or older MySQL servers.
   * Runs **serialized-safe & JSON-safe Search & Replace** (preserving PHP serialized byte lengths without `unserialize()` object injection).
   * Automatically rewrites cross-prefix `user_roles` and `usermeta` keys (`<old_prefix>capabilities`, `<old_prefix>user_level`, etc.) when migrating between different database table prefixes.

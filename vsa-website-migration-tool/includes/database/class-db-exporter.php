@@ -99,6 +99,7 @@ class DB_Exporter {
 				. '-- Generated: ' . gmdate( 'c' ) . "\n"
 				. "-- VSA-Percent-Mode: raw\n"
 				. '-- Prefix: ' . $wpdb->prefix . "\n"
+				. ( preg_match( '/^[a-z0-9]+$/', (string) $wpdb->charset ) ? '-- Charset: ' . $wpdb->charset . "\n" : '' )
 				. "SET SQL_MODE = \"NO_AUTO_VALUE_ON_ZERO\";" . self::STMT_END
 				. "SET FOREIGN_KEY_CHECKS = 0;" . self::STMT_END
 				. "SET NAMES utf8mb4;" . self::STMT_END;
@@ -150,20 +151,28 @@ class DB_Exporter {
 			}
 
 			// Export rows in batches of BATCH_ROWS.
-			$offset        = (int) $cursor['row_offset'];
-			$escaped_table = '`' . str_replace( '`', '``', $table_name ) . '`';
-			$key           = $this->get_row_key( $table_name );
-			$order         = implode( ', ', array_map( array( $this, 'quote_identifier' ), $key['columns'] ) );
+			$offset   = (int) $cursor['row_offset'];
+			$key      = $this->get_row_key( $table_name );
+			$last_key = (string) $cursor['last_key'];
 
 			if ( $key['is_integer'] ) {
 				// Reading by key position is unaffected by rows that are added or deleted during the backup.
-				$last_key = (string) $cursor['last_key'];
-				$where    = preg_match( '/^-?\d+$/', $last_key ) ? "WHERE {$order} > {$last_key}" : '';
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$escaped_table} {$where} ORDER BY {$order} LIMIT %d", self::BATCH_ROWS ), ARRAY_A );
+				$id = $key['columns'][0];
+				if ( '' === $last_key ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY %i LIMIT %d', $table_name, $id, self::BATCH_ROWS ), ARRAY_A );
+				} elseif ( $key['is_unsigned'] ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE %i > CAST(%s AS UNSIGNED) ORDER BY %i LIMIT %d', $table_name, $id, $last_key, $id, self::BATCH_ROWS ), ARRAY_A );
+				} else {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE %i > CAST(%s AS SIGNED) ORDER BY %i LIMIT %d', $table_name, $id, $last_key, $id, self::BATCH_ROWS ), ARRAY_A );
+				}
 			} else {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$escaped_table} ORDER BY {$order} LIMIT %d OFFSET %d", self::BATCH_ROWS, $offset ), ARRAY_A );
+				$order = implode( ', ', array_fill( 0, count( $key['columns'] ), '%i' ) );
+				$args  = array_merge( array( $table_name ), $key['columns'], array( self::BATCH_ROWS, $offset ) );
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $order holds only %i placeholders, and $args has one value for each placeholder.
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i ORDER BY {$order} LIMIT %d OFFSET %d", $args ), ARRAY_A );
 			}
 
 			if ( ! is_array( $rows ) || '' !== (string) $wpdb->last_error ) {
@@ -254,9 +263,8 @@ class DB_Exporter {
 			return $this->row_keys[ $table_name ];
 		}
 
-		$table = $this->quote_identifier( $table_name );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$columns = $wpdb->get_results( "SHOW COLUMNS FROM {$table}", ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$columns = $wpdb->get_results( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $table_name ), ARRAY_A );
 		$primary = array();
 		$all     = array();
 		$type    = '';
@@ -287,9 +295,9 @@ class DB_Exporter {
 	 */
 	private function build_create_statement( $table_name, $is_view ) {
 		global $wpdb;
-		$escaped = '`' . str_replace( '`', '``', $table_name ) . '`';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$row = $wpdb->get_row( "SHOW CREATE TABLE {$escaped}", ARRAY_N );
+		$escaped = $this->quote_identifier( $table_name );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
+		$row = $wpdb->get_row( $wpdb->prepare( 'SHOW CREATE TABLE %i', $table_name ), ARRAY_N );
 		if ( ! is_array( $row ) || empty( $row[1] ) ) {
 			return new \WP_Error( 'show_create_failed', sprintf( 'Failed to inspect schema for table %s', $table_name ) );
 		}
@@ -316,17 +324,9 @@ class DB_Exporter {
 	private function build_insert_statement( $table_name, array $rows ) {
 		global $wpdb;
 
-		$escaped_table = '`' . str_replace( '`', '``', $table_name ) . '`';
+		$escaped_table = $this->quote_identifier( $table_name );
 		$columns       = array_keys( $rows[0] );
-		$col_list      = implode(
-			', ',
-			array_map(
-				function ( $col ) {
-					return '`' . str_replace( '`', '``', $col ) . '`';
-				},
-				$columns
-			)
-		);
+		$col_list      = implode( ', ', array_map( array( $this, 'quote_identifier' ), $columns ) );
 
 		$header     = "INSERT INTO {$escaped_table} ({$col_list}) VALUES\n";
 		$max_bytes  = 262144; // Keep each INSERT <= 256 KB so hosts with 1 MB max_allowed_packet import cleanly.
@@ -346,13 +346,13 @@ class DB_Exporter {
 						$cells[] = '0x' . bin2hex( $val );
 					} else {
 						// Strip wpdb's internal % placeholder hash so %3A / %sitename% remain intact.
-						$escaped_val = $wpdb->remove_placeholder_escape( $wpdb->_real_escape( $val ) );
+						$escaped_val = $wpdb->remove_placeholder_escape( esc_sql( $val ) );
 						$cells[]     = "'" . $escaped_val . "'";
 					}
 				} elseif ( is_int( $val ) || is_float( $val ) ) {
 					$cells[] = (string) $val;
 				} else {
-					$escaped_val = $wpdb->remove_placeholder_escape( $wpdb->_real_escape( (string) $val ) );
+					$escaped_val = $wpdb->remove_placeholder_escape( esc_sql( (string) $val ) );
 					$cells[]     = "'" . $escaped_val . "'";
 				}
 			}

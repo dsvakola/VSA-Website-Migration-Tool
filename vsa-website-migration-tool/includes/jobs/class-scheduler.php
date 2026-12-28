@@ -230,7 +230,8 @@ class Scheduler {
 					array(
 						'timeout'   => 0.5,
 						'blocking'  => false,
-						'sslverify' => false,
+						// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core filter for requests to the own site.
+						'sslverify' => apply_filters( 'https_local_ssl_verify', false ),
 					)
 				);
 			}

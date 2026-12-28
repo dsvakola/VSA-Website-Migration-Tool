@@ -31,7 +31,7 @@ if ( ! empty( $vsa_wpm_uploads['basedir'] ) ) {
 }
 
 foreach ( $vsa_wpm_folders as $vsa_wpm_work_dir ) {
-	if ( ! $vsa_wpm_work_dir || ! is_dir( $vsa_wpm_work_dir ) ) {
+	if ( ! $vsa_wpm_work_dir || is_link( $vsa_wpm_work_dir ) || ! is_dir( $vsa_wpm_work_dir ) ) {
 		continue;
 	}
 	$vsa_wpm_items = new RecursiveIteratorIterator(

@@ -61,21 +61,52 @@ class Compat {
 	}
 
 	/**
+	 * WordPress filesystem object for direct access.
+	 *
+	 * @return \WP_Filesystem_Direct
+	 */
+	public static function get_filesystem() {
+		static $filesystem = null;
+		if ( null === $filesystem ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+			$filesystem = new \WP_Filesystem_Direct( null );
+		}
+		return $filesystem;
+	}
+
+	/**
 	 * Normalized absolute path of the WordPress content directory.
 	 *
 	 * @return string
 	 */
 	public static function get_content_dir() {
-		return untrailingslashit( self::normalize_path( WP_CONTENT_DIR ) );
+		return untrailingslashit( self::normalize_path( self::get_filesystem()->wp_content_dir() ) );
 	}
 
 	/**
-	 * Normalized absolute path of the plugins directory.
+	 * Normalized absolute path of the plugins directory: the folder that contains this plugin's own folder.
 	 *
 	 * @return string
 	 */
 	public static function get_plugins_dir() {
-		return untrailingslashit( self::normalize_path( WP_PLUGIN_DIR ) );
+		global $wp_plugin_paths;
+
+		$plugin_dir = untrailingslashit( self::normalize_path( VSA_WPM_PATH ) );
+
+		// __FILE__ holds the target of a symbolic link. WordPress remembers where a linked plugin folder is installed.
+		$installed = array_search( $plugin_dir, (array) $wp_plugin_paths, true );
+		return dirname( false !== $installed ? $installed : $plugin_dir );
+	}
+
+	/**
+	 * Normalized absolute path of the must-use plugins directory.
+	 *
+	 * @return string
+	 */
+	public static function get_mu_plugins_dir() {
+		$files = wp_get_mu_plugins();
+		return $files ? dirname( self::normalize_path( $files[0] ) ) : self::get_content_dir() . '/mu-plugins';
 	}
 
 	/**
@@ -94,10 +125,7 @@ class Compat {
 	 */
 	public static function get_uploads_dir() {
 		$upload_dir = wp_upload_dir( null, false );
-		if ( ! empty( $upload_dir['basedir'] ) ) {
-			return untrailingslashit( self::normalize_path( $upload_dir['basedir'] ) );
-		}
-		return self::get_content_dir() . '/uploads';
+		return untrailingslashit( self::normalize_path( $upload_dir['basedir'] ) );
 	}
 
 	/**
@@ -130,7 +158,7 @@ class Compat {
 		$dirs = array(
 			array( self::get_uploads_dir(), 'uploads' ),
 			array( self::get_plugins_dir(), 'plugins' ),
-			array( untrailingslashit( self::normalize_path( WPMU_PLUGIN_DIR ) ), 'mu-plugins' ),
+			array( self::get_mu_plugins_dir(), 'mu-plugins' ),
 			array( self::get_themes_dir(), 'themes' ),
 		);
 		foreach ( (array) $wp_theme_directories as $theme_root ) {

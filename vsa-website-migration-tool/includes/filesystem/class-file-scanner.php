@@ -280,6 +280,11 @@ class File_Scanner {
 			return true;
 		}
 
+		// Storage folders carry the plugin's name wherever the user keeps them. Only the plugin itself is archived.
+		if ( Path_Security::BASE_DIR_NAME === $base && 'plugins' !== basename( dirname( $norm_path ) ) && dirname( $norm_path ) !== Compat::get_plugins_dir() ) {
+			return true;
+		}
+
 		foreach ( $excludes as $prefix ) {
 			if ( $norm_path === $prefix || strpos( $norm_path, $prefix . '/' ) === 0 ) {
 				return true;

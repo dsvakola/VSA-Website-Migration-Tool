@@ -1,10 +1,10 @@
 === VSA Website Migration Tool ===
 Contributors: vsacad
 Tags: backup, migration, google drive, restore, clone
-Requires at least: 5.8
+Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.9
+Stable tag: 1.0.10
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -20,8 +20,8 @@ Developed by **Prof. Dattaraj S. Vidyasagar** and **Prof. Yash Vidyasagar** for 
 
 1. **Simple File Backup (`.vsabackup`):**
    * Packages your full WordPress database and `wp-content` (themes, plugins, uploads, languages) into a single self-verifying `.vsabackup` file.
-   * **Download directly** via streamed download, or **store on the server** in the default protected folder or in your own sub-folder of `uploads` or `wp-content`.
-   * Backup files and the default folder have long random names, in addition to `.htaccess`, `web.config` and `index.php` protection, so they cannot be guessed on servers such as Nginx that ignore those files.
+   * **Download directly** via streamed download, or **store on the server** in the default protected folder or in another folder of your choice inside `uploads` or `wp-content`.
+   * Backups are always kept in the plugin's own folder. Its files and folders have long random names, in addition to `.htaccess`, `web.config` and `index.php` protection, so they cannot be guessed on servers such as Nginx that ignore those files.
 2. **Google Drive Backup & Auto-Backup:**
    * Connect directly using your own Google Cloud OAuth 2.0 Client ID and Client Secret (no middleman proxy servers).
    * Manual one-click backup or **automatic scheduled backups** (Hourly, Twice Daily, Daily, Weekly) to your Google Drive folder.
@@ -66,12 +66,22 @@ Yes. Backups, Google Drive transfers, uploads, and restores execute in small res
 No. All features—including unlimited-size chunked restore, custom storage folder, and Google Drive backup/restore—are included free of charge.
 
 = Where are backups stored on the server? =
-In `uploads/vsa-website-migration-tool/`, inside a folder with a long random name. You may choose another sub-folder of `uploads` or `wp-content`. Plugin, theme, WordPress core and outside folders are not accepted. Files made with the "Download" option are deleted from the server after 24 hours.
+In `uploads/vsa-website-migration-tool/`, inside a folder with a long random name. You may choose another folder inside `uploads` or `wp-content`; the plugin then creates its own protected folder there in the same way and never changes your other files. Plugin, theme, WordPress core and outside folders are not accepted. Files made with the "Download" option are deleted from the server after 24 hours.
 
 = What happens if a restore fails or is cancelled? =
 The database is imported into temporary tables and checked first. Your live files are replaced only after that, and every replaced file is kept until the end, so a failed or cancelled restore puts your original files back and leaves your database unchanged.
 
 == Changelog ==
+
+= 1.0.10 =
+* Requires WordPress 6.2 or later, because all table and column names are now passed through `$wpdb->prepare()`.
+* Security: SQL from a backup file is never run as it is. Every statement is checked and rebuilt with prepared queries, and invalid table names stop the restore.
+* Security: backups in a custom location are kept in the plugin's own protected folder with a long random name. Existing backups there are moved automatically.
+* Security: a restore never writes through a symbolic link to a place outside the site folders.
+* Folder locations are read only through WordPress functions.
+* Fixed restoring a site onto its own database when tables use named foreign keys, as in WooCommerce.
+* Fixed files with two dots in their name being skipped during a restore.
+* Fixed database views when the table prefix changes.
 
 = 1.0.9 =
 * Security: every request parameter is sanitized by type as soon as it is received.
