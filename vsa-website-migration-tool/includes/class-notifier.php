@@ -2,8 +2,8 @@
 /**
  * Email Notification Sender for Backups & Restores.
  *
- * Sends professionally formatted HTML completion emails via wp_mail() whenever
- * an automatic/manual Google Drive backup, simple file backup, or website
+ * Sends completion emails via wp_mail(), as a formatted HTML email or as plain text,
+ * whenever an automatic/manual Google Drive backup, simple file backup, or website
  * restoration finishes.
  *
  * @package VSA_WPM
@@ -256,9 +256,12 @@ class Notifier {
 			);
 		}
 
-		$html = $this->render_html_email(
+		$format = isset( $job['params']['notify_format'] ) ? self::get_format( array( 'email_format' => $job['params']['notify_format'] ) ) : self::get_format( $settings );
+		$sent   = $this->deliver_mail(
+			$recipient,
+			$subject,
+			$format,
 			array(
-				'subject'     => $subject,
 				'heading'     => $heading,
 				'badge'       => __( 'COMPLETED', 'vsa-website-migration-tool' ),
 				'intro'       => $intro,
@@ -267,8 +270,6 @@ class Notifier {
 				'extra_note'  => $extra_note,
 			)
 		);
-
-		$sent = $this->deliver_mail( $recipient, $subject, $html );
 
 		if ( $job_manager ) {
 			if ( $sent ) {
@@ -285,9 +286,10 @@ class Notifier {
 	 * Send a sample test email to preview formatting and verify server mail delivery.
 	 *
 	 * @param string $recipient Optional target email address.
+	 * @param string $format    Optional email type (html | text); the saved setting when left out.
 	 * @return array{sent:bool,recipient:string}
 	 */
-	public function send_test_email( $recipient = '' ) {
+	public function send_test_email( $recipient = '', $format = '' ) {
 		$settings = get_option( 'vsa_wpm_settings', array() );
 		if ( ! is_array( $settings ) ) {
 			$settings = array();
@@ -317,9 +319,11 @@ class Notifier {
 			$date_ymd
 		);
 
-		$html = $this->render_html_email(
+		$sent = $this->deliver_mail(
+			$target,
+			$subject,
+			'' !== $format ? $format : self::get_format( $settings ),
 			array(
-				'subject'     => $subject,
 				'heading'     => __( 'Test Notification Email', 'vsa-website-migration-tool' ),
 				'badge'       => __( 'MAIL TEST OK', 'vsa-website-migration-tool' ),
 				'intro'       => __( 'This is a sample notification preview from VSA Website Migration Tool. Whenever an automatic Google Drive backup, simple file backup, or website restoration finishes, you will receive a summary like this.', 'vsa-website-migration-tool' ),
@@ -342,7 +346,6 @@ class Notifier {
 			)
 		);
 
-		$sent = $this->deliver_mail( $target, $subject, $html );
 		return array(
 			'sent'      => $sent,
 			'recipient' => $target,
@@ -374,20 +377,33 @@ class Notifier {
 	}
 
 	/**
-	 * Send HTML email via wp_mail() cleanly.
+	 * Read the email type from a settings or parameter list.
 	 *
-	 * @param string $to      Recipient email.
-	 * @param string $subject Email subject.
-	 * @param string $html    Rendered HTML body.
+	 * @param array<string,mixed> $settings Settings with an optional 'email_format' entry.
+	 * @return string html | text
+	 */
+	public static function get_format( array $settings ) {
+		return isset( $settings['email_format'] ) && 'text' === $settings['email_format'] ? 'text' : 'html';
+	}
+
+	/**
+	 * Build the email in the chosen type and send it via wp_mail().
+	 *
+	 * @param string              $to      Recipient email.
+	 * @param string              $subject Email subject.
+	 * @param string              $format  Email type: html | text.
+	 * @param array<string,mixed> $data    Email content.
 	 * @return bool
 	 */
-	private function deliver_mail( $to, $subject, $html ) {
+	private function deliver_mail( $to, $subject, $format, array $data ) {
+		$is_text = 'text' === $format;
+		$body    = $is_text ? $this->render_text_email( $data ) : $this->render_html_email( $data );
 		$headers = array(
-			'Content-Type: text/html; charset=UTF-8',
+			'Content-Type: ' . ( $is_text ? 'text/plain' : 'text/html' ) . '; charset=UTF-8',
 		);
 
 		try {
-			return (bool) wp_mail( $to, $subject, $html, $headers );
+			return (bool) wp_mail( $to, $subject, $body, $headers );
 		} catch ( \Throwable $e ) {
 			return false;
 		}
@@ -454,6 +470,41 @@ class Notifier {
 			'weekly'     => __( 'Weekly', 'vsa-website-migration-tool' ),
 		);
 		return isset( $map[ $freq ] ) ? $map[ $freq ] : ucfirst( $freq );
+	}
+
+	/**
+	 * Build the plain-text email. It has the same content as the HTML email.
+	 *
+	 * @param array<string,mixed> $data Email template variables.
+	 * @return string
+	 */
+	private function render_text_email( array $data ) {
+		$lines = array(
+			__( 'VSA Website Migration Tool', 'vsa-website-migration-tool' ),
+			$data['heading'] . ' [' . $data['badge'] . ']',
+			str_repeat( '-', 60 ),
+			'',
+			$data['intro'],
+			'',
+		);
+		foreach ( $data['rows'] as $row ) {
+			$lines[] = $row['label'] . ': ' . $row['value'];
+		}
+		$lines[] = '';
+		foreach ( $data['cta_buttons'] as $button ) {
+			$lines[] = $button['label'] . ':';
+			$lines[] = $button['url'];
+			$lines[] = '';
+		}
+		if ( '' !== $data['extra_note'] ) {
+			$lines[] = $data['extra_note'];
+			$lines[] = '';
+		}
+		$lines[] = str_repeat( '-', 60 );
+		$lines[] = __( 'Vidyasagar Academy — VSA Website Migration Tool', 'vsa-website-migration-tool' ) . ' (v' . VSA_WPM_VERSION . ')';
+		$lines[] = 'https://vsa.edu.in/ | softinquiry@vsa.edu.in';
+
+		return implode( "\r\n", $lines ) . "\r\n";
 	}
 
 	/**

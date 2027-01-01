@@ -32,7 +32,7 @@ class DB_Importer {
 	/**
 	 * Options that belong to this site and must survive a restore.
 	 */
-	const PRESERVED_OPTIONS = array( 'vsa_wpm_settings', 'vsa_wpm_gdrive_auth', 'vsa_wpm_dir_key' );
+	const PRESERVED_OPTIONS = array( 'vsa_wpm_settings', 'vsa_wpm_gdrive_auth', 'vsa_wpm_dir_key', 'vsa_wpm_storage_dirs' );
 
 	/**
 	 * Table names accepted from a backup file. A backtick or a control character is never allowed.

@@ -94,7 +94,7 @@ class Job_Manager {
 			'error'      => '',
 			'logs'       => array(
 				array(
-					'time'  => gmdate( 'H:i:s', $now ),
+					'time'  => Compat::log_time( $now ),
 					'level' => 'info',
 					'text'  => sprintf( 'Job %s (%s) created.', $job_id, sanitize_key( $type ) ),
 				),
@@ -205,7 +205,7 @@ class Job_Manager {
 			$state['logs'] = array();
 		}
 		$state['logs'][] = array(
-			'time'  => gmdate( 'H:i:s' ),
+			'time'  => Compat::log_time(),
 			'level' => $level,
 			'text'  => (string) $message,
 		);

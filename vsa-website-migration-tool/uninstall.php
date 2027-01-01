@@ -51,3 +51,4 @@ foreach ( $vsa_wpm_folders as $vsa_wpm_work_dir ) {
 }
 
 delete_option( 'vsa_wpm_dir_key' );
+delete_option( 'vsa_wpm_storage_dirs' );

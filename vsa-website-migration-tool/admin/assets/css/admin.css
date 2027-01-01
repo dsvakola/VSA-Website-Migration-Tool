@@ -105,12 +105,14 @@
 
 .vsa-inline-input {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 8px;
 	align-items: center;
 }
 
 .vsa-inline-input input {
-	flex: 1;
+	flex: 1 1 200px;
+	min-width: 0;
 }
 
 .vsa-checkbox-grid {
@@ -345,8 +347,67 @@
 	list-style: none;
 }
 
+.vsa-advanced-summary::-webkit-details-marker {
+	display: none;
+}
+
+.vsa-advanced-summary > strong::before {
+	content: "";
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	margin: 0 10px 2px 3px;
+	border: solid currentColor;
+	border-width: 0 2px 2px 0;
+	transform: rotate(-45deg);
+	transition: transform 0.15s;
+}
+
+.vsa-advanced-card[open] .vsa-advanced-summary > strong::before {
+	transform: rotate(45deg);
+}
+
 .vsa-advanced-body {
 	margin-top: 14px;
 	padding-top: 14px;
 	border-top: 1px solid #e2e4e7;
+}
+
+.vsa-path-status {
+	margin: 6px 0;
+	font-weight: 500;
+	overflow-wrap: anywhere;
+}
+
+.vsa-path-status:empty {
+	display: none;
+}
+
+.vsa-path-status.is-ok {
+	color: #005c12;
+}
+
+.vsa-path-status.is-bad {
+	color: #b32d2e;
+}
+
+.vsa-wpm-wrap code {
+	overflow-wrap: anywhere;
+}
+
+.vsa-break {
+	overflow-wrap: anywhere;
+}
+
+.vsa-refresh-box {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px 12px;
+}
+
+fieldset.vsa-field > legend {
+	font-weight: 600;
+	margin-bottom: 5px;
 }

@@ -200,9 +200,8 @@ class Restore_Runner {
 			$delete_on_finish = true;
 		} elseif ( 'server' === $source ) {
 			$file         = isset( $params['file'] ) ? $this->path_security->sanitize_backup_filename( (string) $params['file'] ) : '';
-			$dir          = $this->path_security->get_active_backup_dir();
-			$archive_path = $this->path_security->safe_join( $dir, $file );
-			if ( is_wp_error( $archive_path ) || ! is_readable( $archive_path ) ) {
+			$archive_path = $this->path_security->find_backup( $file );
+			if ( '' === $archive_path || ! is_readable( $archive_path ) ) {
 				return new \WP_Error( 'backup_not_found', __( 'Selected server backup file not found.', 'vsa-website-migration-tool' ), array( 'status' => 404 ) );
 			}
 		} elseif ( 'gdrive' === $source ) {
@@ -222,6 +221,7 @@ class Restore_Runner {
 				'gdrive_file_id'   => $gdrive_file_id,
 				'gdrive_path'      => $gdrive_path,
 				'notify_enabled'   => ( ! is_array( $settings ) || ! isset( $settings['email_notifications'] ) || ! empty( $settings['email_notifications'] ) ) ? 1 : 0,
+				'notify_format'    => Notifier::get_format( is_array( $settings ) ? $settings : array() ),
 				'notify_email'     => ( is_array( $settings ) && ! empty( $settings['notification_email'] ) ) ? sanitize_email( (string) $settings['notification_email'] ) : sanitize_email( (string) get_option( 'admin_email', '' ) ),
 			)
 		);
@@ -918,6 +918,7 @@ class Restore_Runner {
 					$failed = $rel;
 					break;
 				}
+				++$job['stats']['files_done'];
 			}
 			$cursor['offset'] = $next_offset;
 		}

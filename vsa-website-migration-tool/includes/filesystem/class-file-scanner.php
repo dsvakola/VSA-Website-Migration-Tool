@@ -181,12 +181,14 @@ class File_Scanner {
 			Compat::get_uploads_dir() . '/' . Path_Security::LEGACY_DIR_NAME,
 			Compat::get_uploads_dir() . '/vsa-wp-migration-backups',
 			$this->path_security->get_default_backup_dir(),
-			$this->path_security->get_active_backup_dir(),
 			$this->path_security->get_work_dir(),
 			$content_root . '/upgrade',
 			$content_root . '/updraft',
 			$content_root . '/ai1wm-backups',
 		);
+
+		// Leave out every folder that holds server backups, also one that was chosen for a single backup.
+		$excludes = array_merge( $excludes, $this->path_security->get_backup_dirs() );
 
 		// A leftover standard folder must not be mixed with the relocated one that is really in use.
 		foreach ( $relocated as $dir ) {

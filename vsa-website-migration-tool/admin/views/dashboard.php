@@ -6,10 +6,13 @@
  * @var array<string,mixed> $settings
  * @var string              $active_dir
  * @var string              $default_dir
+ * @var string              $outside_example
+ * @var string              $storage_problem
  * @var array<string,mixed> $diagnostics
  * @var array<string,mixed> $gdrive
  * @var array<int,array>    $tables
  * @var string              $cron_url
+ * @var string              $email_format
  *
  * @package VSA_WPM
  */
@@ -59,6 +62,13 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 		</div>
 	<?php endif; ?>
 
+	<?php if ( '' !== $storage_problem ) : ?>
+		<div class="vsa-top-notice is-error vsa-initial-notice" role="alert">
+			<span><?php echo esc_html( $storage_problem ); ?></span>
+			<button type="button" class="vsa-top-notice-close" aria-label="<?php esc_attr_e( 'Dismiss notice', 'vsa-website-migration-tool' ); ?>">&times;</button>
+		</div>
+	<?php endif; ?>
+
 	<nav class="nav-tab-wrapper vsa-tabs" role="tablist">
 		<a href="#backup" data-tab="backup" class="nav-tab <?php echo 'backup' === $active_tab ? 'nav-tab-active' : ''; ?>"><?php esc_html_e( 'Backup Website', 'vsa-website-migration-tool' ); ?></a>
 		<a href="#restore" data-tab="restore" class="nav-tab <?php echo 'restore' === $active_tab ? 'nav-tab-active' : ''; ?>"><?php esc_html_e( 'Restore Website', 'vsa-website-migration-tool' ); ?></a>
@@ -88,6 +98,36 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 
 	<!-- TAB 1: BACKUP -->
 	<section id="vsa-tab-backup" class="vsa-tab-panel <?php echo 'backup' === $active_tab ? 'is-active' : ''; ?>">
+		<!-- Advanced Backup Options: above both backup buttons, because they apply to both (collapsed for beginners) -->
+		<details class="vsa-card vsa-advanced-card">
+			<summary class="vsa-advanced-summary">
+				<strong><?php esc_html_e( 'Advanced Backup Options (Optional)', 'vsa-website-migration-tool' ); ?></strong>
+				<span class="description"><?php esc_html_e( 'These choices apply to both backup types below. The recommended ones are already selected.', 'vsa-website-migration-tool' ); ?></span>
+			</summary>
+			<div class="vsa-advanced-body">
+				<div class="vsa-checkbox-grid">
+					<label><input type="checkbox" id="vsa-opt-compression" <?php checked( ! empty( $settings['compression'] ) ); ?> <?php disabled( ! $diagnostics['zlib_supported'] ); ?>> <?php esc_html_e( 'Enable zlib compression (recommended)', 'vsa-website-migration-tool' ); ?></label>
+					<label><input type="checkbox" id="vsa-opt-exclude-cache" checked> <?php esc_html_e( 'Exclude cache directories (recommended)', 'vsa-website-migration-tool' ); ?></label>
+					<label><input type="checkbox" id="vsa-opt-exclude-themes"> <?php esc_html_e( 'Exclude inactive themes', 'vsa-website-migration-tool' ); ?></label>
+					<label><input type="checkbox" id="vsa-opt-exclude-plugins"> <?php esc_html_e( 'Exclude inactive plugins', 'vsa-website-migration-tool' ); ?></label>
+				</div>
+				<div class="vsa-grid-2" style="margin-top:12px;">
+					<div class="vsa-field">
+						<label for="vsa-exclude-paths"><?php esc_html_e( 'Exclude wp-content sub-paths (one per line, e.g. uploads/temp)', 'vsa-website-migration-tool' ); ?></label>
+						<textarea id="vsa-exclude-paths" rows="4" class="large-text"></textarea>
+					</div>
+					<div class="vsa-field">
+						<label><?php esc_html_e( 'Exclude Database Tables', 'vsa-website-migration-tool' ); ?></label>
+						<div class="vsa-table-checklist">
+							<?php foreach ( $tables as $tbl ) : ?>
+								<label><input type="checkbox" class="vsa-exclude-table" value="<?php echo esc_attr( $tbl['name'] ); ?>"> <?php echo esc_html( $tbl['name'] ); ?></label>
+							<?php endforeach; ?>
+						</div>
+					</div>
+				</div>
+			</div>
+		</details>
+
 		<div class="vsa-grid-2">
 			<!-- Option 1: Simple File Backup -->
 			<div class="vsa-card">
@@ -112,21 +152,22 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 						<input type="text" id="vsa-backup-custom-path" class="regular-text" value="<?php echo esc_attr( $active_dir ); ?>">
 						<button type="button" id="vsa-validate-backup-path" class="button"><?php esc_html_e( 'Verify Path', 'vsa-website-migration-tool' ); ?></button>
 					</div>
-					<p class="description" id="vsa-path-status-msg">
-						<?php
-						printf(
-							/* translators: %s: default directory path */
-							esc_html__( 'Default protected directory: %s', 'vsa-website-migration-tool' ),
-							'<code>' . esc_html( $default_dir ) . '</code>'
-						);
-						?>
-						<br><?php esc_html_e( 'You can choose a folder inside uploads or wp-content (not plugins or themes). Backups are kept there in a separate protected folder named vsa-website-migration-tool.', 'vsa-website-migration-tool' ); ?>
+					<p class="vsa-path-status" id="vsa-path-status-msg" role="status"></p>
+					<p class="description">
+						<?php esc_html_e( 'Default path:', 'vsa-website-migration-tool' ); ?>
+						<code id="vsa-default-path-text"><?php echo esc_html( $active_dir ); ?></code>
 					</p>
+					<?php $this->render_path_help( $outside_example ); ?>
 				</div>
 
-				<button type="button" id="vsa-start-file-backup" class="button button-primary button-hero vsa-action-btn">
-					<?php esc_html_e( 'Create File Backup (.vsabackup)', 'vsa-website-migration-tool' ); ?>
-				</button>
+				<div class="vsa-btn-row">
+					<button type="button" id="vsa-start-file-backup" class="button button-primary button-hero vsa-action-btn">
+						<?php esc_html_e( 'Create File Backup (.vsabackup)', 'vsa-website-migration-tool' ); ?>
+					</button>
+					<button type="button" id="vsa-reset-backup-path" class="button button-hero" style="display:none;">
+						<?php esc_html_e( 'Reset to Default Path', 'vsa-website-migration-tool' ); ?>
+					</button>
+				</div>
 			</div>
 
 			<!-- Option 2: Google Drive Backup -->
@@ -161,36 +202,6 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 				<?php endif; ?>
 			</div>
 		</div>
-
-		<!-- Advanced Backup Options (Collapsed by default for beginners) -->
-		<details class="vsa-card vsa-advanced-card">
-			<summary class="vsa-advanced-summary">
-				<strong><?php esc_html_e( 'Advanced Backup Options (Optional)', 'vsa-website-migration-tool' ); ?></strong>
-				<span class="description"><?php esc_html_e( 'Recommended compression & cache exclusions are already enabled by default.', 'vsa-website-migration-tool' ); ?></span>
-			</summary>
-			<div class="vsa-advanced-body">
-				<div class="vsa-checkbox-grid">
-					<label><input type="checkbox" id="vsa-opt-compression" <?php checked( ! empty( $settings['compression'] ) ); ?> <?php disabled( ! $diagnostics['zlib_supported'] ); ?>> <?php esc_html_e( 'Enable zlib compression (recommended)', 'vsa-website-migration-tool' ); ?></label>
-					<label><input type="checkbox" id="vsa-opt-exclude-cache" checked> <?php esc_html_e( 'Exclude cache directories (recommended)', 'vsa-website-migration-tool' ); ?></label>
-					<label><input type="checkbox" id="vsa-opt-exclude-themes"> <?php esc_html_e( 'Exclude inactive themes', 'vsa-website-migration-tool' ); ?></label>
-					<label><input type="checkbox" id="vsa-opt-exclude-plugins"> <?php esc_html_e( 'Exclude inactive plugins', 'vsa-website-migration-tool' ); ?></label>
-				</div>
-				<div class="vsa-grid-2" style="margin-top:12px;">
-					<div class="vsa-field">
-						<label for="vsa-exclude-paths"><?php esc_html_e( 'Exclude wp-content sub-paths (one per line, e.g. uploads/temp)', 'vsa-website-migration-tool' ); ?></label>
-						<textarea id="vsa-exclude-paths" rows="4" class="large-text"></textarea>
-					</div>
-					<div class="vsa-field">
-						<label><?php esc_html_e( 'Exclude Database Tables', 'vsa-website-migration-tool' ); ?></label>
-						<div class="vsa-table-checklist">
-							<?php foreach ( $tables as $tbl ) : ?>
-								<label><input type="checkbox" class="vsa-exclude-table" value="<?php echo esc_attr( $tbl['name'] ); ?>"> <?php echo esc_html( $tbl['name'] ); ?></label>
-							<?php endforeach; ?>
-						</div>
-					</div>
-				</div>
-			</div>
-		</details>
 	</section>
 
 	<!-- TAB 2: RESTORE -->
@@ -240,8 +251,11 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 		<!-- Local Server Backups List -->
 		<div class="vsa-card">
 			<div class="vsa-card-header-row">
-				<h3><?php esc_html_e( 'Backups Stored on Server', 'vsa-website-migration-tool' ); ?> (<code><?php echo esc_html( $active_dir ); ?></code>)</h3>
-				<button type="button" id="vsa-refresh-local-backups" class="button"><?php esc_html_e( 'Refresh List', 'vsa-website-migration-tool' ); ?></button>
+				<h3><?php esc_html_e( 'Backups Stored on Server', 'vsa-website-migration-tool' ); ?> (<code id="vsa-local-backups-dir"><?php echo esc_html( $active_dir ); ?></code>)</h3>
+				<div class="vsa-refresh-box">
+					<span id="vsa-refresh-msg" class="vsa-path-status is-ok" role="status"></span>
+					<button type="button" id="vsa-refresh-local-backups" class="button"><?php esc_html_e( 'Refresh List', 'vsa-website-migration-tool' ); ?></button>
+				</div>
 			</div>
 			<div id="vsa-local-backups-container"></div>
 		</div>
@@ -402,8 +416,10 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 					<div class="vsa-inline-input">
 						<input type="text" id="vsa-set-storage-path" class="large-text" value="<?php echo esc_attr( isset( $settings['storage_path'] ) ? $settings['storage_path'] : '' ); ?>" placeholder="<?php echo esc_attr( $default_dir ); ?>">
 						<button type="button" id="vsa-set-validate-path" class="button"><?php esc_html_e( 'Verify', 'vsa-website-migration-tool' ); ?></button>
+						<button type="button" id="vsa-set-reset-path" class="button"><?php esc_html_e( 'Reset to Default Path', 'vsa-website-migration-tool' ); ?></button>
 					</div>
-					<p class="description"><?php esc_html_e( 'You can choose a folder inside uploads or wp-content (not plugins or themes). Backups are kept there in a separate protected folder named vsa-website-migration-tool.', 'vsa-website-migration-tool' ); ?></p>
+					<p class="vsa-path-status" id="vsa-set-path-msg" role="status"></p>
+					<?php $this->render_path_help( $outside_example ); ?>
 				</div>
 				<div class="vsa-field">
 					<label for="vsa-set-local-retention"><?php esc_html_e( 'Keep Latest N Local Server Backups (0 = unlimited)', 'vsa-website-migration-tool' ); ?></label>
@@ -414,9 +430,20 @@ $gdrive_error_notice = isset( $_GET['gdrive_error'] ) ? sanitize_text_field( wp_
 				<div class="vsa-field">
 					<label>
 						<input type="checkbox" id="vsa-set-email-notify" <?php checked( ! isset( $settings['email_notifications'] ) || ! empty( $settings['email_notifications'] ) ); ?>>
-						<?php esc_html_e( 'Send professional HTML summary email after Google Drive backups, simple file backups, and website restorations', 'vsa-website-migration-tool' ); ?>
+						<?php esc_html_e( 'Send a summary email after Google Drive backups, simple file backups, and website restorations', 'vsa-website-migration-tool' ); ?>
 					</label>
 				</div>
+				<fieldset class="vsa-field" id="vsa-email-format-box">
+					<legend><?php esc_html_e( 'Email Type', 'vsa-website-migration-tool' ); ?></legend>
+					<label class="vsa-radio">
+						<input type="radio" name="vsa_email_format" value="html" <?php checked( 'html', $email_format ); ?>>
+						<?php esc_html_e( 'Professional email (formatted HTML with colours, table and buttons)', 'vsa-website-migration-tool' ); ?>
+					</label>
+					<label class="vsa-radio">
+						<input type="radio" name="vsa_email_format" value="text" <?php checked( 'text', $email_format ); ?>>
+						<?php esc_html_e( 'Plain text email (simple text, readable in every mail program)', 'vsa-website-migration-tool' ); ?>
+					</label>
+				</fieldset>
 				<div class="vsa-field">
 					<label for="vsa-set-notify-email"><?php esc_html_e( 'Notification Recipient Email (blank = WordPress Site Admin Email)', 'vsa-website-migration-tool' ); ?></label>
 					<input type="email" id="vsa-set-notify-email" class="regular-text" value="<?php echo esc_attr( isset( $settings['notification_email'] ) ? $settings['notification_email'] : '' ); ?>" placeholder="<?php echo esc_attr( get_option( 'admin_email', '' ) ); ?>">

@@ -94,10 +94,13 @@ class Backup_Runner {
 		} elseif ( 'download' === $destination || 'gdrive' === $destination ) {
 			$target_dir = $this->path_security->get_work_dir() . '/downloads';
 		}
+		if ( 'server' === $destination ) {
+			$this->path_security->remember_storage_dir( $target_dir );
+		}
 
 		$host = wp_parse_url( home_url(), PHP_URL_HOST );
 		$host = $host ? preg_replace( '/[^a-zA-Z0-9\-]/', '-', (string) $host ) : 'wordpress';
-		$name = sanitize_file_name( $host . '-' . gmdate( 'Ymd-His' ) . '-' . Compat::random_token( 32 ) ) . '.vsabackup';
+		$name = sanitize_file_name( $host . '-' . wp_date( 'Ymd-His' ) . '-' . Compat::random_token( 32 ) ) . '.vsabackup';
 
 		$job_params = array(
 			'mode'                     => $mode,
@@ -628,6 +631,7 @@ class Backup_Runner {
 		if ( 'server' === $destination && file_exists( $archive_path ) ) {
 			$job['result']['file_path'] = $archive_path;
 			$job['result']['file_size'] = (int) filesize( $archive_path );
+			$this->job_manager->add_log( $job, 'Stored on the server: ' . $archive_path );
 			$this->apply_local_retention( $job['params']['target_dir'] );
 		}
 

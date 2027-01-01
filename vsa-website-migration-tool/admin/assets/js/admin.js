@@ -23,6 +23,23 @@
 		return document.getElementById(id);
 	}
 
+	// Fill %s, %1$s and %2$s in a translated text.
+	function fillText(text) {
+		const args = Array.prototype.slice.call(arguments, 1);
+		let next = 0;
+		return String(text).replace(/%(?:(\d)\$)?s/g, function (match, pos) {
+			return String(args[pos ? pos - 1 : next++]);
+		});
+	}
+
+	function setPathStatus(id, text, ok) {
+		const el = qs(id);
+		if (!el) return;
+		el.textContent = text;
+		el.classList.toggle('is-ok', !!ok);
+		el.classList.toggle('is-bad', !ok);
+	}
+
 	// Top dismissible confirmation banner with smooth scroll-to-top.
 	function showTopNotice(message, type) {
 		const box = qs('vsa-top-notice');
@@ -102,6 +119,7 @@
 				const opts = {
 					method: method,
 					credentials: 'same-origin',
+					cache: 'no-store',
 					headers: { 'X-WP-Nonce': cfg.restNonce }
 				};
 				if (method === 'GET' && payload) {
@@ -379,6 +397,7 @@
 	document.querySelectorAll('input[name="vsa_file_dest"]').forEach(function (radio) {
 		radio.addEventListener('change', function () {
 			qs('vsa-server-path-box').style.display = (this.value === 'server') ? 'block' : 'none';
+			qs('vsa-reset-backup-path').style.display = (this.value === 'server') ? 'inline-block' : 'none';
 		});
 	});
 
@@ -450,15 +469,13 @@
 	// Validate custom server paths
 	async function validatePath(inputId, msgId) {
 		const path = qs(inputId).value.trim();
-		const targetMsg = qs(msgId);
 		try {
 			const res = await apiRequest('/backups/validate-path', 'POST', { path: path });
-			targetMsg.textContent = 'Verified writable directory: ' + res.path;
-			targetMsg.style.color = '#005c12';
-			showTopNotice('Directory verified and ready: ' + res.path, 'success');
+			const text = cfg.i18n.pathVerified + ' ' + (res.outside ? cfg.i18n.pathOutside + ' ' : '') + fillText(cfg.i18n.pathStored, res.path);
+			setPathStatus(msgId, text, true);
+			showTopNotice(text, 'success');
 		} catch (err) {
-			targetMsg.textContent = 'Error: ' + err.message;
-			targetMsg.style.color = '#b32d2e';
+			setPathStatus(msgId, err.message, false);
 			showTopNotice(err.message, 'error');
 		}
 	}
@@ -470,7 +487,22 @@
 	}
 	if (qs('vsa-set-validate-path')) {
 		qs('vsa-set-validate-path').addEventListener('click', function () {
-			validatePath('vsa-set-storage-path', 'vsa-settings-msg');
+			validatePath('vsa-set-storage-path', 'vsa-set-path-msg');
+		});
+	}
+
+	// Reset to default path
+	if (qs('vsa-reset-backup-path')) {
+		qs('vsa-reset-backup-path').addEventListener('click', function () {
+			qs('vsa-backup-custom-path').value = cfg.activeDir;
+			setPathStatus('vsa-path-status-msg', fillText(cfg.i18n.pathReset, cfg.activeDir), true);
+			syncButtonStates();
+		});
+	}
+	if (qs('vsa-set-reset-path')) {
+		qs('vsa-set-reset-path').addEventListener('click', function () {
+			qs('vsa-set-storage-path').value = '';
+			setPathStatus('vsa-set-path-msg', fillText(cfg.i18n.settingsPathReset, cfg.defaultDir), true);
 		});
 	}
 
@@ -560,22 +592,23 @@
 	// Local Server Backups List
 	async function loadLocalBackups() {
 		const container = qs('vsa-local-backups-container');
-		if (!container) return;
+		if (!container) return null;
 
 		try {
 			const data = await apiRequest('/backups', 'GET');
+			if (qs('vsa-local-backups-dir')) qs('vsa-local-backups-dir').textContent = data.directory;
 			if (!data.backups || !data.backups.length) {
-				container.innerHTML = '<p>' + cfg.i18n.noBackups + '</p>';
-				return;
+				container.innerHTML = '<p>' + escapeHtml(cfg.i18n.noBackups) + '</p>';
+				return data;
 			}
-			let html = '<table class="widefat striped"><thead><tr><th>File</th><th>Size</th><th>Modified</th><th>Actions</th></tr></thead><tbody>';
+			let html = '<table class="widefat striped"><thead><tr><th>File</th><th>Folder</th><th>Size</th><th>Modified</th><th>Actions</th></tr></thead><tbody>';
 			data.backups.forEach(function (b) {
 				const mb = (b.size / (1024 * 1024)).toFixed(2) + ' MB';
-				const dt = new Date(b.modified * 1000).toLocaleString();
 				html += '<tr>' +
-					'<td><code>' + escapeHtml(b.name) + '</code></td>' +
+					'<td class="vsa-break"><code>' + escapeHtml(b.name) + '</code></td>' +
+					'<td class="vsa-break">' + escapeHtml(b.directory) + '</td>' +
 					'<td>' + escapeHtml(mb) + '</td>' +
-					'<td>' + escapeHtml(dt) + '</td>' +
+					'<td>' + escapeHtml(b.modified_text) + '</td>' +
 					'<td>' +
 					'<a class="button button-small" href="' + escapeAttr(b.download_url) + '">Download</a> ' +
 					'<button type="button" class="button button-small button-primary vsa-restore-local" data-file="' + escapeAttr(b.name) + '">Restore</button> ' +
@@ -616,13 +649,27 @@
 				});
 			});
 			syncButtonStates();
+			return data;
 		} catch (err) {
 			container.innerHTML = '<p>Error: ' + escapeHtml(err.message) + '</p>';
+			return null;
 		}
 	}
 
 	if (qs('vsa-refresh-local-backups')) {
-		qs('vsa-refresh-local-backups').addEventListener('click', loadLocalBackups);
+		qs('vsa-refresh-local-backups').addEventListener('click', async function () {
+			const btn = qs('vsa-refresh-local-backups');
+			const label = btn.textContent;
+			btn.disabled = true;
+			btn.textContent = cfg.i18n.refreshing;
+			setPathStatus('vsa-refresh-msg', '', true);
+			const data = await loadLocalBackups();
+			btn.disabled = false;
+			btn.textContent = label;
+			if (data) {
+				setPathStatus('vsa-refresh-msg', fillText(cfg.i18n.refreshed, data.checked_at, data.backups.length), true);
+			}
+		});
 	}
 
 	// Google Drive Restore (by path or browser)
@@ -852,17 +899,30 @@
 		});
 	}
 
+	function emailFormat() {
+		const el = document.querySelector('input[name="vsa_email_format"]:checked');
+		return el ? el.value : 'html';
+	}
+
 	// Save General Settings
 	if (qs('vsa-save-general-settings')) {
 		qs('vsa-save-general-settings').addEventListener('click', async function () {
 			const msg = qs('vsa-settings-msg');
 			try {
-				await apiRequest('/settings/save', 'POST', {
+				const saved = await apiRequest('/settings/save', 'POST', {
 					storage_path: qs('vsa-set-storage-path').value.trim(),
 					local_retention: parseInt(qs('vsa-set-local-retention').value || '5', 10),
+					email_format: emailFormat(),
 					email_notifications: qs('vsa-set-email-notify') && qs('vsa-set-email-notify').checked ? 1 : 0,
 					notification_email: qs('vsa-set-notify-email') ? qs('vsa-set-notify-email').value.trim() : ''
 				});
+				// Show the new default path on the other tabs without reloading the page.
+				cfg.activeDir = saved.active_dir;
+				qs('vsa-set-storage-path').value = saved.settings.storage_path;
+				qs('vsa-backup-custom-path').value = saved.active_dir;
+				qs('vsa-default-path-text').textContent = saved.active_dir;
+				setPathStatus('vsa-path-status-msg', '', true);
+				setPathStatus('vsa-set-path-msg', '', true);
 				msg.textContent = 'Settings saved successfully.';
 				msg.style.color = '#005c12';
 				showTopNotice('Storage & email notification settings saved successfully.', 'success');
@@ -882,6 +942,7 @@
 			btn.disabled = true;
 			try {
 				const res = await apiRequest('/settings/test-email', 'POST', {
+					email_format: emailFormat(),
 					notification_email: qs('vsa-set-notify-email') ? qs('vsa-set-notify-email').value.trim() : ''
 				});
 				const text = 'Test notification email sent to ' + (res.recipient || 'admin email') + '.';

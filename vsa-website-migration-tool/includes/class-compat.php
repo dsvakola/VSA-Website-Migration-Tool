@@ -231,6 +231,16 @@ class Compat {
 	}
 
 	/**
+	 * Time of an activity log entry in the time zone chosen under Settings > General.
+	 *
+	 * @param int|null $timestamp Unix timestamp; the current time when left out.
+	 * @return string
+	 */
+	public static function log_time( $timestamp = null ) {
+		return (string) wp_date( 'H:i:s', $timestamp );
+	}
+
+	/**
 	 * Get current WordPress site URLs accounting for reverse proxies.
 	 *
 	 * @return array{siteurl:string,home:string,content_url:string}

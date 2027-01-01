@@ -35,6 +35,11 @@ class Path_Security {
 	const DIR_KEY_OPTION = 'vsa_wpm_dir_key';
 
 	/**
+	 * Option with the folders chosen by the user that have received backups.
+	 */
+	const DIRS_OPTION = 'vsa_wpm_storage_dirs';
+
+	/**
 	 * Return the plugin's base storage folder (uploads/<plugin-slug>).
 	 *
 	 * @return string Normalized absolute path without trailing slash.
@@ -200,6 +205,9 @@ class Path_Security {
 	 */
 	private function maybe_migrate_custom_dir( $chosen, $target ) {
 		$chosen = untrailingslashit( Compat::normalize_path( $chosen ) );
+		if ( $this->is_outside_site( $chosen ) ) {
+			return; // That folder may hold the backups of other websites.
+		}
 		if ( $chosen === $target || $chosen !== $this->get_storage_parent( $chosen ) || get_transient( 'vsa_wpm_active_backup_lock' ) ) {
 			return;
 		}
@@ -222,7 +230,122 @@ class Path_Security {
 	 * @return string Folder in which the plugin's own folder is created.
 	 */
 	private function get_storage_parent( $path ) {
-		return (string) preg_replace( '~/' . preg_quote( self::BASE_DIR_NAME, '~' ) . '(?:/[a-z0-9]{24,})?$~', '', $path );
+		return (string) preg_replace( '~/' . preg_quote( self::BASE_DIR_NAME, '~' ) . '(?:/(?:[a-z0-9-]+-)?[a-z0-9]{24,})?$~', '', $path );
+	}
+
+	/**
+	 * Return the plugin's own storage folder inside a folder chosen by the user.
+	 *
+	 * Inside the website it is <parent>/<plugin-slug>/<random key>. A folder outside the website is often
+	 * shared by several websites, so the name of the website is put in front of the key there. After a
+	 * crash a new installation on the same address finds the existing folder by that name.
+	 *
+	 * @param string $parent Folder chosen by the user, normalized.
+	 * @return string
+	 */
+	private function get_storage_target( $parent ) {
+		$base = $parent . '/' . self::BASE_DIR_NAME;
+		$key  = $this->get_dir_key();
+		if ( ! $this->is_outside_site( $parent ) ) {
+			return $base . '/' . $key;
+		}
+
+		$site   = $this->get_site_slug();
+		$target = $base . '/' . $site . '-' . $key;
+		if ( @is_dir( $target ) || ! @is_dir( $base ) ) {
+			return $target;
+		}
+
+		$newest = 0;
+		foreach ( (array) @scandir( $base ) as $name ) {
+			$found = $base . '/' . $name;
+			if ( preg_match( '/^' . $site . '-[a-z0-9]{24,}$/', (string) $name ) && is_dir( $found ) && ! is_link( $found ) && (int) @filemtime( $found ) > $newest ) {
+				$newest = (int) @filemtime( $found );
+				$target = $found;
+			}
+		}
+		return $target;
+	}
+
+	/**
+	 * Short folder name for this website, made from its address.
+	 *
+	 * @return string Lowercase letters, digits and hyphens only.
+	 */
+	private function get_site_slug() {
+		$address = (string) preg_replace( '~^[a-z]+://(?:www\.)?~', '', strtolower( untrailingslashit( home_url() ) ) );
+		$slug    = trim( (string) preg_replace( '/[^a-z0-9]+/', '-', $address ), '-' );
+		if ( strlen( $slug ) > 60 || preg_match( '/[^\x20-\x7E]/', $address ) ) {
+			$slug = trim( substr( $slug, 0, 50 ), '-' ) . '-' . substr( md5( $address ), 0, 8 );
+		}
+		return trim( $slug, '-' );
+	}
+
+	/**
+	 * Remember a folder that received backups, so that its files stay listed when the setting changes.
+	 *
+	 * @param string $dir Storage folder.
+	 * @return void
+	 */
+	public function remember_storage_dir( $dir ) {
+		$parent = $this->get_storage_parent( $dir );
+		$saved  = array_filter( (array) get_option( self::DIRS_OPTION, array() ), 'is_string' );
+		if ( $dir !== $this->get_default_backup_dir() && ! in_array( $parent, $saved, true ) ) {
+			$saved[] = $parent;
+			update_option( self::DIRS_OPTION, array_slice( array_values( $saved ), -20 ), false );
+		}
+	}
+
+	/**
+	 * Return every existing folder that holds server backups of this website; the active one comes first.
+	 *
+	 * @return string[]
+	 */
+	public function get_backup_dirs() {
+		$dirs = array( $this->get_active_backup_dir(), $this->get_default_backup_dir() );
+		foreach ( (array) get_option( self::DIRS_OPTION, array() ) as $parent ) {
+			$dir = is_string( $parent ) ? $this->resolve_custom_path( $parent ) : '';
+			if ( is_string( $dir ) && '' !== $dir && is_dir( $dir ) ) {
+				$dirs[] = $dir;
+			}
+		}
+		return array_values( array_unique( $dirs ) );
+	}
+
+	/**
+	 * Find a stored backup by its file name in all storage folders of this website.
+	 *
+	 * @param string $name File name.
+	 * @return string Full path, or an empty string when there is no such backup.
+	 */
+	public function find_backup( $name ) {
+		foreach ( $this->get_backup_dirs() as $dir ) {
+			$file = $this->safe_join( $dir, $name );
+			if ( ! is_wp_error( $file ) && is_file( $file ) ) {
+				return $file;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Explain why the saved storage folder is not in use.
+	 *
+	 * @return string Message for the administrator, or an empty string when all is well.
+	 */
+	public function get_storage_problem() {
+		$settings = get_option( 'vsa_wpm_settings', array() );
+		$custom   = isset( $settings['storage_path'] ) ? trim( (string) $settings['storage_path'] ) : '';
+		$result   = '' === $custom ? array() : $this->validate_custom_path( $custom, true );
+		if ( ! is_wp_error( $result ) ) {
+			return '';
+		}
+		return sprintf(
+			/* translators: 1: folder path, 2: reason */
+			__( 'The saved backup folder %1$s cannot be used now, so server backups go to the default folder. Reason: %2$s', 'vsa-website-migration-tool' ),
+			$this->get_storage_parent( $custom ),
+			$result->get_error_message()
+		);
 	}
 
 	/**
@@ -259,16 +382,45 @@ class Path_Security {
 	 *
 	 * Backups are never written directly into the chosen folder, because it may hold other files or an
 	 * .htaccess file of its own. They go into <chosen folder>/<plugin-slug>/<random key>, which belongs
-	 * to this plugin only and always carries its deny rules.
+	 * to this plugin only and always carries its deny rules. Outside the website, the address of the
+	 * website is added to the name of the last folder.
 	 *
 	 * @param string $raw_path   User-entered directory path.
 	 * @param bool   $test_write Whether to test writing with a temporary file.
-	 * @return array{path:string}|\WP_Error
+	 * @return array{path:string,outside:bool}|\WP_Error
 	 */
 	public function validate_custom_path( $raw_path, $test_write = true ) {
+		$target = $this->resolve_custom_path( $raw_path );
+		if ( is_wp_error( $target ) ) {
+			return $target;
+		}
+
+		if ( ! wp_mkdir_p( $target ) ) {
+			return new \WP_Error( 'mkdir_failed', __( 'Could not create the specified directory. Check parent folder permissions.', 'vsa-website-migration-tool' ) );
+		}
+		if ( $test_write && ( ! wp_is_writable( $target ) || ! $this->probe_write( $target ) ) ) {
+			return new \WP_Error( 'not_writable', __( 'The specified directory is not writable by PHP.', 'vsa-website-migration-tool' ) );
+		}
+		if ( ! $this->protect_storage_dir( $target ) ) {
+			return $this->unprotected_dir_error();
+		}
+
+		return array(
+			'path'    => $target,
+			'outside' => $this->is_outside_site( $target ),
+		);
+	}
+
+	/**
+	 * Check a folder chosen by the user and return the plugin's own folder inside it, without creating anything.
+	 *
+	 * @param string $raw_path User-entered directory path.
+	 * @return string|\WP_Error
+	 */
+	private function resolve_custom_path( $raw_path ) {
 		$raw_path = trim( (string) $raw_path );
 		if ( '' === $raw_path ) {
-			return array( 'path' => $this->get_default_backup_dir() );
+			return $this->get_default_backup_dir();
 		}
 
 		if ( strpos( $raw_path, "\0" ) !== false || strpos( $raw_path, '..' ) !== false ) {
@@ -284,24 +436,17 @@ class Path_Security {
 		}
 
 		$parent = $this->get_storage_parent( $normalized );
-		$target = $parent . '/' . self::BASE_DIR_NAME . '/' . $this->get_dir_key();
+		if ( ! $this->is_in_open_basedir( $parent ) ) {
+			return new \WP_Error( 'open_basedir', __( 'The server does not allow PHP to use this folder (open_basedir restriction). Ask your hosting provider to allow it, or choose another folder.', 'vsa-website-migration-tool' ) );
+		}
+		$target = $this->get_storage_target( $parent );
 
 		// Check the path as written and also where it really leads, so that a symlink can never lead outside the allowed area.
 		if ( ! $this->is_allowed_storage_path( $parent, $target ) || ! $this->is_allowed_storage_path( $parent, $this->get_real_path( $target ) ) ) {
 			return $this->forbidden_path_error();
 		}
 
-		if ( ! wp_mkdir_p( $target ) ) {
-			return new \WP_Error( 'mkdir_failed', __( 'Could not create the specified directory. Check parent folder permissions.', 'vsa-website-migration-tool' ) );
-		}
-		if ( $test_write && ( ! wp_is_writable( $target ) || ! $this->probe_write( $target ) ) ) {
-			return new \WP_Error( 'not_writable', __( 'The specified directory is not writable by PHP.', 'vsa-website-migration-tool' ) );
-		}
-		if ( ! $this->protect_storage_dir( $target ) ) {
-			return $this->unprotected_dir_error();
-		}
-
-		return array( 'path' => $target );
+		return $target;
 	}
 
 	/**
@@ -312,7 +457,7 @@ class Path_Security {
 	 */
 	private function get_real_path( $path ) {
 		$existing = $path;
-		while ( ! file_exists( $existing ) && ! is_link( $existing ) && dirname( $existing ) !== $existing ) {
+		while ( ! @file_exists( $existing ) && ! is_link( $existing ) && dirname( $existing ) !== $existing ) {
 			$existing = dirname( $existing );
 		}
 		$real = realpath( $existing );
@@ -334,19 +479,39 @@ class Path_Security {
 	 * @return \WP_Error
 	 */
 	private function forbidden_path_error() {
-		return new \WP_Error(
-			'forbidden_path',
-			sprintf(
-				/* translators: 1: uploads directory path, 2: wp-content directory path */
-				__( 'Backups can only be stored inside the uploads directory (%1$s) or the content directory (%2$s). Plugin, theme, core and system folders are not allowed.', 'vsa-website-migration-tool' ),
-				Compat::get_uploads_dir(),
-				Compat::get_content_dir()
-			)
+		$message = sprintf(
+			/* translators: 1: uploads directory path, 2: wp-content directory path */
+			__( 'This folder cannot be used for backups. Choose a folder inside the uploads directory (%1$s) or the content directory (%2$s), or a private folder outside the website. Plugin, theme, core and system folders, other websites and public web folders are not allowed.', 'vsa-website-migration-tool' ),
+			Compat::get_uploads_dir(),
+			Compat::get_content_dir()
 		);
+		$example = $this->get_outside_example();
+		if ( '' !== $example ) {
+			/* translators: %s: example of a folder path outside the website */
+			$message .= ' ' . sprintf( __( 'Example: %s', 'vsa-website-migration-tool' ), $example );
+		}
+		return new \WP_Error( 'forbidden_path', $message );
 	}
 
 	/**
-	 * Only allow folders inside uploads or wp-content, never plugin, theme, core or upgrade folders.
+	 * Suggest a private folder outside the website, e.g. /home/user/BACKUP.
+	 *
+	 * @return string Example path, or an empty string when there is no suitable place.
+	 */
+	public function get_outside_example() {
+		$dir = dirname( untrailingslashit( Compat::normalize_path( ABSPATH ) ) );
+		while ( dirname( $dir ) !== $dir && '.' !== $dir ) {
+			if ( $this->is_private_folder( $dir . '/BACKUP' ) && $this->is_in_open_basedir( $dir . '/BACKUP' ) ) {
+				return $dir . '/BACKUP';
+			}
+			$dir = dirname( $dir );
+		}
+		return '';
+	}
+
+	/**
+	 * Allow folders inside uploads or wp-content, never plugin, theme, core or upgrade folders,
+	 * and private folders outside the website.
 	 *
 	 * @param string $parent Folder chosen by the user, normalized.
 	 * @param string $path   The plugin's own folder inside it (as written, or with symbolic links resolved).
@@ -356,6 +521,9 @@ class Path_Security {
 		// A storage folder never contains another one.
 		if ( strpos( $parent . '/', '/' . self::BASE_DIR_NAME . '/' ) !== false ) {
 			return false;
+		}
+		if ( $this->is_outside_site( $path ) ) {
+			return $this->is_private_folder( $path );
 		}
 		$path    = strtolower( $path );
 		$roots   = array( Compat::get_uploads_dir(), Compat::get_content_dir() );
@@ -387,6 +555,90 @@ class Path_Security {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Whether a path lies outside WordPress and outside every folder that WordPress uses.
+	 *
+	 * @param string $path Normalized absolute path.
+	 * @return bool
+	 */
+	private function is_outside_site( $path ) {
+		$roots = array( ABSPATH, VSA_WPM_PATH, Compat::get_content_dir(), Compat::get_uploads_dir(), Compat::get_plugins_dir(), Compat::get_themes_dir() );
+		foreach ( $roots as $root ) {
+			if ( Compat::is_path_inside( $path, $root ) || $this->is_below( $path, $root ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Whether a path is the given folder or lies in it, compared as written and without regard to case.
+	 *
+	 * @param string $path   Absolute path.
+	 * @param string $folder Absolute folder path.
+	 * @return bool
+	 */
+	private function is_below( $path, $folder ) {
+		$folder = strtolower( untrailingslashit( Compat::normalize_path( $folder ) ) );
+		return '' !== $folder && strpos( strtolower( $path ) . '/', $folder . '/' ) === 0;
+	}
+
+	/**
+	 * Whether a folder outside this website is private: not a system or hidden folder, not public on the web,
+	 * and not part of another WordPress website.
+	 *
+	 * @param string $path Normalized absolute path outside this website.
+	 * @return bool
+	 */
+	private function is_private_folder( $path ) {
+		// Hidden folders hold keys, mail or settings of the server account. These names are public web folders.
+		if ( preg_match( '~/(?:\.[^/]*|public_html|htdocs|httpdocs)(?:/|$)~i', $path ) ) {
+			return false;
+		}
+		if ( preg_match( '~^[a-z]:/(?:windows|program files[^/]*|programdata|\$recycle\.bin|system volume information|recovery|perflogs)(?:/|$)~i', $path ) ) {
+			return false;
+		}
+
+		$public = isset( $_SERVER['DOCUMENT_ROOT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['DOCUMENT_ROOT'] ) ) : '';
+		$system = array(
+			'/bin', '/boot', '/dev', '/etc', '/lib', '/lib32', '/lib64', '/proc', '/root', '/run', '/sbin', '/sys', '/tmp',
+			'/usr/bin', '/usr/include', '/usr/lib', '/usr/lib64', '/usr/libexec', '/usr/local/bin', '/usr/local/etc', '/usr/local/lib', '/usr/local/sbin', '/usr/sbin', '/usr/share', '/usr/src',
+			'/var/cache', '/var/lib', '/var/log', '/var/mail', '/var/run', '/var/spool', '/var/tmp',
+			'/applications', '/library', '/private', '/system',
+			$public,
+			$public ? (string) realpath( $public ) : '',
+		);
+		foreach ( $system as $folder ) {
+			if ( $this->is_below( $path, $folder ) ) {
+				return false;
+			}
+		}
+
+		for ( $dir = $path; dirname( $dir ) !== $dir; $dir = dirname( $dir ) ) {
+			if ( @file_exists( $dir . '/wp-load.php' ) || @file_exists( $dir . '/wp-includes/version.php' ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Whether PHP may use a folder under the server's open_basedir setting.
+	 *
+	 * @param string $path Normalized absolute path.
+	 * @return bool
+	 */
+	private function is_in_open_basedir( $path ) {
+		$allowed = array_filter( explode( PATH_SEPARATOR, (string) ini_get( 'open_basedir' ) ) );
+		foreach ( $allowed as $folder ) {
+			$real = realpath( $folder );
+			if ( '.' !== $folder && ( '/' === $folder || $this->is_below( $path, $folder ) || ( $real && $this->is_below( $path, $real ) ) ) ) {
+				return true;
+			}
+		}
+		return ! $allowed;
 	}
 
 	/**

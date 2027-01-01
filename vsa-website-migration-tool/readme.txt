@@ -4,7 +4,7 @@ Tags: backup, migration, google drive, restore, clone
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.10
+Stable tag: 1.1.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -20,8 +20,8 @@ Developed by **Prof. Dattaraj S. Vidyasagar** and **Prof. Yash Vidyasagar** for 
 
 1. **Simple File Backup (`.vsabackup`):**
    * Packages your full WordPress database and `wp-content` (themes, plugins, uploads, languages) into a single self-verifying `.vsabackup` file.
-   * **Download directly** via streamed download, or **store on the server** in the default protected folder or in another folder of your choice inside `uploads` or `wp-content`.
-   * Backups are always kept in the plugin's own folder. Its files and folders have long random names, in addition to `.htaccess`, `web.config` and `index.php` protection, so they cannot be guessed on servers such as Nginx that ignore those files.
+   * **Download directly** via streamed download, or **store on the server** in the default protected folder, in another folder inside `uploads` or `wp-content`, or in a private folder outside the website, so that the backups survive a website crash. Several websites on one server can share that folder.
+   * Backups are always kept in the plugin's own sub-folder. Its files and folders have long random names, in addition to `.htaccess`, `web.config` and `index.php` protection, so they cannot be guessed on servers such as Nginx that ignore those files.
 2. **Google Drive Backup & Auto-Backup:**
    * Connect directly using your own Google Cloud OAuth 2.0 Client ID and Client Secret (no middleman proxy servers).
    * Manual one-click backup or **automatic scheduled backups** (Hourly, Twice Daily, Daily, Weekly) to your Google Drive folder.
@@ -66,12 +66,26 @@ Yes. Backups, Google Drive transfers, uploads, and restores execute in small res
 No. All features—including unlimited-size chunked restore, custom storage folder, and Google Drive backup/restore—are included free of charge.
 
 = Where are backups stored on the server? =
-In `uploads/vsa-website-migration-tool/`, inside a folder with a long random name. You may choose another folder inside `uploads` or `wp-content`; the plugin then creates its own protected folder there in the same way and never changes your other files. Plugin, theme, WordPress core and outside folders are not accepted. Files made with the "Download" option are deleted from the server after 24 hours.
+In `uploads/vsa-website-migration-tool/`, inside a folder with a long random name. You may choose another folder inside `uploads` or `wp-content`, or a private folder outside the website, such as `/home/user/BACKUP`. The plugin then creates its own protected sub-folder there and never changes your other files. Plugin, theme, WordPress core and system folders, other websites and public web folders are not accepted. Files made with the "Download" option are deleted from the server after 24 hours.
+
+= Can I keep the backups of all my websites in one folder outside the websites? =
+Yes. Enter the folder, for example `/home/user/BACKUP`, as the storage path in each website. Nothing is ever written outside the website unless you enter such a folder yourself. Every website gets its own sub-folder there, named after its address. If a website crashes, install WordPress and this plugin again on the same address, enter the same folder, and its backups are listed on the Restore tab. PHP must have permission to write to the folder.
 
 = What happens if a restore fails or is cancelled? =
 The database is imported into temporary tables and checked first. Your live files are replaced only after that, and every replaced file is kept until the end, so a failed or cancelled restore puts your original files back and leaves your database unchanged.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: server backups can be stored in a private folder outside the website, so they survive a website crash. Several websites can share one folder; each gets its own protected sub-folder. Works in both storage path fields.
+* New: "Reset to Default Path" button next to both storage path fields.
+* New: choose between a professional HTML email and a plain text email for completion notifications.
+* The Activity Log, backup file names and backup dates now use the time zone set under Settings > General.
+* Advanced Backup Options are now shown above the backup buttons, because they apply to both backup types.
+* The Restore tab lists the backups of every storage folder used by the website, and "Refresh List" confirms the result.
+* A notice appears if the saved storage folder can no longer be used.
+* Folders that hold server backups are always left out of new backups.
+* Fixed the number of restored files in the restoration email.
 
 = 1.0.10 =
 * Requires WordPress 6.2 or later, because all table and column names are now passed through `$wpdb->prepare()`.

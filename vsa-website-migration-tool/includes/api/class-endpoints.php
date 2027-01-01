@@ -131,6 +131,7 @@ class Endpoints {
 			'exclude_tables'           => 'list',
 			'exclude_paths'            => 'list',
 			'email_notifications'      => 'bool',
+			'email_format'             => 'key',
 			'notification_email'       => 'text', // Checked with sanitize_email() and is_email() later, so that a typing error can be reported.
 			'schedule_enabled'         => 'bool',
 			'schedule_frequency'       => 'key',
@@ -383,6 +384,9 @@ class Endpoints {
 		if ( isset( $params['email_notifications'] ) ) {
 			$settings['email_notifications'] = ! empty( $params['email_notifications'] ) ? 1 : 0;
 		}
+		if ( isset( $params['email_format'] ) ) {
+			$settings['email_format'] = Notifier::get_format( $params );
+		}
 		if ( isset( $params['notification_email'] ) ) {
 			$raw_email = trim( sanitize_text_field( (string) $params['notification_email'] ) );
 			if ( '' !== $raw_email ) {
@@ -430,8 +434,9 @@ class Endpoints {
 
 		return rest_ensure_response(
 			array(
-				'saved'    => true,
-				'settings' => $settings,
+				'saved'      => true,
+				'settings'   => $settings,
+				'active_dir' => $this->path_security->get_active_backup_dir(),
 			)
 		);
 	}
@@ -459,7 +464,7 @@ class Endpoints {
 		}
 
 		$notifier = new Notifier();
-		$res      = $notifier->send_test_email( $recipient );
+		$res      = $notifier->send_test_email( $recipient, isset( $params['email_format'] ) ? Notifier::get_format( $params ) : '' );
 
 		if ( empty( $res['sent'] ) ) {
 			return new \WP_Error(
@@ -477,7 +482,7 @@ class Endpoints {
 	}
 
 	/**
-	 * List stored .vsabackup files in the active server directory.
+	 * List the .vsabackup files in all server storage folders of this website.
 	 *
 	 * @return \WP_REST_Response
 	 */
@@ -485,24 +490,22 @@ class Endpoints {
 		$dir     = $this->path_security->get_active_backup_dir();
 		$backups = array();
 
-		if ( is_dir( $dir ) ) {
-			$files = glob( $dir . '/*.vsabackup' );
-			if ( is_array( $files ) ) {
-				foreach ( $files as $file ) {
-					if ( ! is_file( $file ) ) {
-						continue;
-					}
-					$name         = basename( $file );
-					$download_url = self::get_download_url( $name );
-
-					$backups[] = array(
-						'name'         => $name,
-						'size'         => (int) filesize( $file ),
-						'modified'     => (int) filemtime( $file ),
-						'path'         => Compat::normalize_path( $file ),
-						'download_url' => $download_url,
-					);
+		clearstatcache();
+		foreach ( $this->path_security->get_backup_dirs() as $folder ) {
+			foreach ( is_dir( $folder ) ? (array) scandir( $folder ) : array() as $name ) {
+				$file = $folder . '/' . $name;
+				if ( '.vsabackup' !== substr( (string) $name, -10 ) || isset( $backups[ $name ] ) || ! is_file( $file ) ) {
+					continue;
 				}
+				$modified         = (int) filemtime( $file );
+				$backups[ $name ] = array(
+					'name'          => $name,
+					'size'          => (int) filesize( $file ),
+					'modified'      => $modified,
+					'modified_text' => wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $modified ),
+					'directory'     => $folder,
+					'download_url'  => self::get_download_url( $name ),
+				);
 			}
 		}
 
@@ -515,8 +518,9 @@ class Endpoints {
 
 		return rest_ensure_response(
 			array(
-				'directory' => $dir,
-				'backups'   => $backups,
+				'directory'  => $dir,
+				'backups'    => $backups,
+				'checked_at' => Compat::log_time(),
 			)
 		);
 	}
@@ -530,10 +534,9 @@ class Endpoints {
 	public function route_delete_backup( \WP_REST_Request $request ) {
 		$params = $this->get_params( $request );
 		$name   = isset( $params['file'] ) ? $this->path_security->sanitize_backup_filename( (string) $params['file'] ) : '';
-		$dir    = $this->path_security->get_active_backup_dir();
-		$target = $this->path_security->safe_join( $dir, $name );
+		$target = '' !== $name ? $this->path_security->find_backup( $name ) : '';
 
-		if ( is_wp_error( $target ) || ! is_file( $target ) ) {
+		if ( '' === $target ) {
 			return new \WP_Error( 'file_not_found', __( 'Backup file not found.', 'vsa-website-migration-tool' ), array( 'status' => 404 ) );
 		}
 
@@ -558,7 +561,6 @@ class Endpoints {
 		$filename = $this->path_security->sanitize_backup_filename( $raw_file );
 		check_admin_referer( 'vsa_wpm_download_' . $filename );
 
-		$dir = $this->path_security->get_active_backup_dir();
 		if ( '' !== $job_id ) {
 			$job = $this->job_manager->get_job( $job_id );
 			if ( ! is_wp_error( $job ) && ! empty( $job['params']['target_dir'] ) ) {
@@ -566,9 +568,10 @@ class Endpoints {
 			} else {
 				$dir = $this->path_security->get_work_dir() . '/downloads';
 			}
+			$filepath = $this->path_security->safe_join( $dir, $filename );
+		} else {
+			$filepath = $this->path_security->find_backup( $filename );
 		}
-
-		$filepath = $this->path_security->safe_join( $dir, $filename );
 		if ( is_wp_error( $filepath ) || ! is_readable( $filepath ) ) {
 			wp_die( esc_html__( 'Backup file not found or unreadable.', 'vsa-website-migration-tool' ), 404 );
 		}

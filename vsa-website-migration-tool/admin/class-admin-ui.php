@@ -113,9 +113,39 @@ class Admin_UI {
 					'startingRestore'    => __( 'Starting restoration...', 'vsa-website-migration-tool' ),
 					'startingBackup'     => __( 'Initializing backup...', 'vsa-website-migration-tool' ),
 					'noBackups'          => __( 'No .vsabackup files found in this directory.', 'vsa-website-migration-tool' ),
+					'refreshing'         => __( 'Refreshing...', 'vsa-website-migration-tool' ),
+					/* translators: 1: time, 2: number of backups */
+					'refreshed'          => __( 'List refreshed at %1$s. Backups found: %2$s', 'vsa-website-migration-tool' ),
+					'pathVerified'       => __( 'Folder verified.', 'vsa-website-migration-tool' ),
+					/* translators: %s: folder path */
+					'pathStored'         => __( 'Backups will be stored in: %s', 'vsa-website-migration-tool' ),
+					'pathOutside'        => __( 'It is outside the website, so the backups stay safe if the website crashes.', 'vsa-website-migration-tool' ),
+					/* translators: %s: folder path */
+					'pathReset'          => __( 'Path reset to the default: %s', 'vsa-website-migration-tool' ),
+					/* translators: %s: folder path */
+					'settingsPathReset'  => __( 'Path reset to the default protected folder: %s. Click "Save Settings" to keep it.', 'vsa-website-migration-tool' ),
 				),
 			)
 		);
+	}
+
+	/**
+	 * Print the help text below a storage path field.
+	 *
+	 * @param string $outside_example Example of a folder outside the website, or an empty string.
+	 * @return void
+	 */
+	private function render_path_help( $outside_example ) {
+		echo '<p class="description">';
+		esc_html_e( 'You can choose a folder inside uploads or wp-content (not plugins or themes), or a private folder outside the website. Backups outside the website survive even if the website crashes, and several websites can share the same folder.', 'vsa-website-migration-tool' );
+		if ( '' !== $outside_example ) {
+			echo ' ';
+			/* translators: %s: example of a folder path outside the website */
+			printf( esc_html__( 'Example: %s', 'vsa-website-migration-tool' ), '<code>' . esc_html( $outside_example ) . '</code>' );
+		}
+		echo '<br>';
+		esc_html_e( 'Backups are kept there in a separate protected folder named vsa-website-migration-tool. Your other files are not changed.', 'vsa-website-migration-tool' );
+		echo '</p>';
 	}
 
 	/**
@@ -134,16 +164,19 @@ class Admin_UI {
 			$active_tab = 'backup';
 		}
 
-		$settings    = get_option( 'vsa_wpm_settings', array() );
-		$active_dir  = $this->path_security->get_active_backup_dir();
-		$default_dir = $this->path_security->get_default_backup_dir();
-		$diagnostics = Compat::get_diagnostics( $active_dir );
-		$oauth       = new GDrive_OAuth();
-		$gdrive      = $oauth->get_status();
-		$db_exporter = new DB_Exporter();
-		$tables      = $db_exporter->get_tables();
-		$cron_token  = isset( $settings['cron_token'] ) ? (string) $settings['cron_token'] : '';
-		$cron_url    = add_query_arg( array( 'token' => $cron_token ), rest_url( 'vsa-wpm/v1/cron/run' ) );
+		$settings        = get_option( 'vsa_wpm_settings', array() );
+		$active_dir      = $this->path_security->get_active_backup_dir();
+		$default_dir     = $this->path_security->get_default_backup_dir();
+		$outside_example = $this->path_security->get_outside_example();
+		$storage_problem = $this->path_security->get_storage_problem();
+		$email_format    = Notifier::get_format( is_array( $settings ) ? $settings : array() );
+		$diagnostics     = Compat::get_diagnostics( $active_dir );
+		$oauth           = new GDrive_OAuth();
+		$gdrive          = $oauth->get_status();
+		$db_exporter     = new DB_Exporter();
+		$tables          = $db_exporter->get_tables();
+		$cron_token      = isset( $settings['cron_token'] ) ? (string) $settings['cron_token'] : '';
+		$cron_url        = add_query_arg( array( 'token' => $cron_token ), rest_url( 'vsa-wpm/v1/cron/run' ) );
 
 		include VSA_WPM_PATH . 'admin/views/dashboard.php';
 	}
